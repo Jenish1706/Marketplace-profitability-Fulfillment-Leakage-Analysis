@@ -188,7 +188,16 @@ def _examples(connection: duckdb.DuckDBPyConnection) -> list[dict]:
 
 def release_tables(connection: duckdb.DuckDBPyConnection) -> dict:
     """Everything the API needs to build the same features the backtest used."""
-    places = _rows(connection, "SELECT zip, state, lat, lng FROM places ORDER BY zip")
+    # A postcode the location file lacks still has a state on its orders, and the backtest uses that state.
+    places = _rows(
+        connection,
+        """SELECT zip, state, lat, lng FROM places
+           UNION ALL
+           SELECT customer_zip, min(customer_state), NULL, NULL FROM placed_orders
+           WHERE event_date < ? AND customer_zip NOT IN (SELECT zip FROM places) GROUP BY 1
+           ORDER BY zip""",
+        [DATA_AS_OF],
+    )
     return {
         "data_as_of": DATA_AS_OF.isoformat(),
         **_level_tables(connection),

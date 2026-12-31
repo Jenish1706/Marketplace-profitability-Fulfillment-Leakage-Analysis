@@ -245,6 +245,14 @@ def test_api_answers_equal_the_backtest_for_the_last_week():
     assert different == []
 
 
+def test_release_knows_the_state_of_every_postcode_ordered_from():
+    query = "SELECT DISTINCT customer_zip, customer_state FROM placed_orders WHERE event_date < ?"
+    with duckdb.connect(str(settings.WAREHOUSE_PATH), read_only=True) as connection:
+        seen = connection.execute(query, [settings.DATA_AS_OF]).fetchall()
+    places = json.loads((settings.RELEASE_DIR / settings.TABLES_FILE).read_text(encoding="utf-8"))["places"]
+    assert [(code, state) for code, state in seen if places.get(code, [None])[0] != state] == []
+
+
 def test_a_failed_move_leaves_the_old_release(tmp_path, monkeypatch):
     for name in ("a.json", "b.json"):
         (tmp_path / name).write_text("old", encoding="utf-8")
