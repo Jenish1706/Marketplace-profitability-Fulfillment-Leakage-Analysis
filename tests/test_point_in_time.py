@@ -144,9 +144,9 @@ def test_committed_report_matches_the_expected_measurements():
     report = json.loads((RELEASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
     measured = {
         # period: baseline error, model error, then (promise days, late share) per kind of promise
-        "tune": (5.389, 4.856, (24.4, 0.065), (18.3, 0.144), (21.1, 0.094)),
-        "decide": (6.249, 5.790, (24.8, 0.108), (25.0, 0.102), (28.9, 0.067)),
-        "final": (3.572, 3.485, (22.0, 0.044), (16.8, 0.077), (19.8, 0.041)),
+        "tune": (5.389, 4.856, (24.4, 0.065), (23.3, 0.071), (30.9, 0.033)),
+        "decide": (6.249, 5.790, (24.8, 0.108), (30.6, 0.053), (36.2, 0.030)),
+        "final": (3.572, 3.485, (22.0, 0.044), (20.2, 0.040), (26.1, 0.015)),
     }
     for period, (baseline, model, *promises) in measured.items():
         found = report["periods"][period]

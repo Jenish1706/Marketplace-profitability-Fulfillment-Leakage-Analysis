@@ -12,17 +12,24 @@ There is no live site. It runs on your own computer: see [Run it](#run-it).
 
 ## Results
 
+A small model predicts the likely date. The promise adds a safety margin learned from how late recent orders
+were, counting those still on the way. Balanced aims to be late for at most 6% of orders, Careful for 3%.
+
 Error is the average number of days between the likely and the real delivery date.
 
-| Period | Orders | Baseline error | Model error | Marketplace promise | Balanced (94%) | Careful (97%) |
+| Period | Orders | Baseline error | Model error | Marketplace promise | Balanced (target 6% late) | Careful (target 3% late) |
 |---|---|---|---|---|---|---|
-| Tune: Jul-Dec 2017 | 29,315 | 5.388 | 4.857 | 24.4 days, 6.5% late | 18.3 days, 14.3% late | 21.1 days, 9.4% late |
-| Decide: Jan-Apr 2018 | 27,425 | 6.249 | 5.790 | 24.8 days, 10.8% late | 25.0 days, 10.2% late | 28.8 days, 6.7% late |
-| Final period: May-Aug 2018 | 25,352 | 3.572 | 3.486 | 22.0 days, 4.4% late | 16.8 days, 7.6% late | 19.8 days, 4.2% late |
+| Tune: Jul-Dec 2017 | 29,315 | 5.388 | 4.857 | 24.4 days, 6.5% late | 23.3 days, 7.1% late | 30.9 days, 3.3% late |
+| Decide: Jan-Apr 2018 | 27,425 | 6.249 | 5.790 | 24.8 days, 10.8% late | 30.6 days, 5.3% late | 36.2 days, 3.0% late |
+| Final period: May-Aug 2018 | 25,352 | 3.572 | 3.486 | 22.0 days, 4.4% late | 20.2 days, 4.0% late | 26.1 days, 1.5% late |
 
-- The model helps in slow months. In the final period its gain of 0.085 days is **not proven**.
-- Balanced promises sooner dates but, in calm months, is late more often than the marketplace.
-- May to August 2018 was already looked at during planning, so it is a final period, not an untouched test.
+- **The model's gain in the final period is not proven** (0.085 days, and the range includes 0).
+- **Promises are longer than with the first margin**, which forgot slow orders still on the way: Balanced is five to
+  six days longer in 2017 and early 2018, about three in the final period.
+- **At the marketplace's own late share** our promises average 24.3 days against its 24.4 (tune), 24.6 against
+  24.8 (decide) and 20.2 against 22.0 (final). This is worked out after the fact.
+- The method was chosen on tune and decide. May to August 2018 had been looked at during planning, so it is a
+  final period, not an untouched test.
 
 ## Run it
 
