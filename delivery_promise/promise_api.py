@@ -21,18 +21,21 @@ router = APIRouter(prefix="/api")
 
 
 class OrderRequest(BaseModel):
-    """One order to promise a date for. price, freight, weight and volume are totals for the order."""
+    """One order to promise a date for. price, freight, weight and volume are totals for the order.
+
+    Numbers and the boleto flag are strict: a text or a boolean is refused, never guessed to be a number.
+    """
 
     model_config = ConfigDict(allow_inf_nan=False)
 
     seller_id: str = Field(max_length=settings.MAX_SELLER_ID_LENGTH)
     customer_zip: str = Field(pattern=r"^[0-9]{5}$")
-    weight_g: float | None = Field(None, ge=0)
-    volume_cm3: float | None = Field(None, ge=0)
-    price: float = Field(ge=0, le=settings.MAX_MONEY)
-    freight: float = Field(ge=0, le=settings.MAX_MONEY)
-    item_count: int = Field(1, ge=1, le=settings.MAX_ITEMS)
-    pays_by_boleto: bool = False
+    weight_g: float | None = Field(None, ge=0, strict=True)
+    volume_cm3: float | None = Field(None, ge=0, strict=True)
+    price: float = Field(ge=0, le=settings.MAX_MONEY, strict=True)
+    freight: float = Field(ge=0, le=settings.MAX_MONEY, strict=True)
+    item_count: int = Field(1, ge=1, le=settings.MAX_ITEMS, strict=True)
+    pays_by_boleto: bool = Field(False, strict=True)
     placed_at: datetime = datetime.combine(settings.DATA_AS_OF, time(settings.DEFAULT_ORDER_HOUR))
     safety: Literal["balanced", "careful"] = "balanced"
 
