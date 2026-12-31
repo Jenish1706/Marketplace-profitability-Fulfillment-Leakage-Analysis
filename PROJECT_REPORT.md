@@ -71,8 +71,7 @@ There are no live orders: every result is a replay of the past.
 
 ## 4. Data
 
-"Data: Brazilian E-Commerce Public Dataset by Olist, CC BY-NC-SA 4.0. Changes: combined into events,
-features and summary tables. Files in `release/` are shared under the same licence."
+The source is the Olist dataset; its licence and the changes made are in [README.md](README.md#data-and-licence).
 
 Events: 98,666 placed, 97,657 handed to the carrier, 96,470 delivered, in 26 monthly files, and 19,015 postcodes.
 
@@ -95,6 +94,8 @@ On the full data no row is rejected and no event lacks its order.
 Known problems:
 
 - 1,278 orders have several sellers. The first item's seller is used.
+- Orders with no item in the source (almost all unavailable or cancelled, none delivered) are left out, so the
+  monitor does not see them.
 - 20 orders are delivered before the carrier received them. They are kept; a negative gap counts as 0 days.
 - A postcode missing from the location file has no position, so the model sees it as unknown.
 - If a corrected source file no longer had any event in some month, that month's old event file would remain.
@@ -113,8 +114,8 @@ How it is proved:
 - `tests/test_point_in_time.py` changes and removes events dated on or after a chosen week and shows that the
   week's usual days, levels and counts stay identical. A change in the past does move them.
 - The same check runs on the real data when the warehouse exists.
-- The model trains only on orders delivered before its training date, and a margin uses only orders delivered
-  before its week. Tests cover both.
+- The model trains only on orders delivered before its training date. A margin reads only events before its week:
+  an order not delivered by then counts as still on the way. Tests cover both.
 - An order's travel time is used only when both its handover and its delivery happened before the week. A test
   holds this for an order marked delivered before it was handed over (20 such orders in all).
 
@@ -129,8 +130,10 @@ with no promise before it.
 - **Model:** LightGBM learns real days minus baseline days, from 17 number inputs, with 150 trees of 15 leaves.
   Newer orders weigh more. It retrains every four weeks.
 - **Serving:** the trees are stored as JSON and scored in plain Python, so the public API needs no model library.
-- **Safety margin:** the 94th percentile ("balanced") or 97th ("careful") of our errors on orders placed in the
-  last 60 days and already delivered. A state with 100 or more such orders gets its own margin.
+- **Safety margin:** how many days later than the likely date the slow orders of the last 60 days came: enough
+  to cover 94 in 100 ("balanced") or 97 in 100 ("careful"). An order still on the way counts as at least as late
+  as it already is (Kaplan-Meier), so slow orders are not forgotten. One on the way for more than 40 days is
+  treated as lost and left out. A state with 100 or more such orders gets its own margin.
 - **Decision rule, fixed in advance:** ship the model only if it cuts the error by at least 0.30 days in
   January to April 2018 and the 95% range is above 0. The range resamples whole weeks.
 - **Order of work:** the code makes the decision before it measures the final period. The report file itself is
@@ -139,6 +142,12 @@ with no promise before it.
 Tried and dropped:
 
 - A future-data test that only added new orders: it still passed with the date cut-offs removed.
+- A margin from delivered orders only: it forgot the slow orders still on the way, so promises were late far more
+  often than their level said.
+- Training only on older orders, so that slow ones had arrived (ages from two to nine weeks): no age cut the
+  January to April error enough without raising the 2017 error.
+- A model input for the recent share of orders still open past their usual days: the best version cut the January
+  to April error but raised the 2017 error very slightly, so the rule drops it.
 
 ## 7. Results
 
@@ -182,16 +191,12 @@ Limits:
 
 ## 9. API, page, deployment
 
-```text
-uv sync --extra pipeline --extra dev
-uv run python -m delivery_promise.run_pipeline
-uv run uvicorn delivery_promise.promise_api:app --reload
-```
+To run it, see [README.md](README.md#run-it).
 
 | Route | Purpose |
 |---|---|
 | `POST /api/promise` | likely date, promise date, days, data levels used, model version |
-| `GET /api/examples` | 12 real orders from 2018-08-27 to 2018-08-29, with what happened |
+| `GET /api/examples` | 12 real orders placed in the week from 2018-08-27, with what happened |
 | `GET /api/report` | the backtest report |
 | `GET /api/health` | data date and model version |
 
@@ -203,11 +208,11 @@ Limits:
 - `placed_at` must be from 2018-08-27 to 2018-09-02, because the release knows nothing later.
 - Price and freight from 0 to 100,000, item count from 1 to 50, a 5-digit postcode. Wrong input gets status 422.
   A body that cannot be read at all gets status 400.
+- Numbers must be numbers: a text such as "12", or `true`, is refused and not guessed at.
 - An unknown seller or postcode is answered from wider groups; `handling_level` and `travel_level` say which.
 - No accounts and no rate limit.
 
 Deployment: Vercel Hobby (free), FastAPI entry point in `pyproject.toml`, `public/` served by Vercel.
-Deployment is on hold by the owner's choice, so there is no live site.
 
 ## 10. What broke and how it was fixed
 
@@ -218,14 +223,16 @@ Deployment is on hold by the owner's choice, so there is no live site.
 | A failed file move left new tables next to an old model | The three release files were moved one by one | The old files are put back if any move fails |
 | A week could read a handover date still in its future | For an order delivered before its handover, the query checked only the delivery date | Travel time now needs both dates to be before the week; a test holds it |
 | A half-typed number on the page was answered as if blank | The browser reports an empty value for invalid number input | The page asks for a valid value and shows no answer |
+| Promises were late far more often than their level said | The margin used only delivered orders, so slow orders still on the way were missing | An order still on the way counts as at least as late as it already is |
+| A price of `true` was answered as a price of 1 | The API turned texts and booleans into numbers | Numbers and the boleto flag are strict |
 
 ## 11. Limits and next steps
 
-- Data from 2016 to 2018, one country, one marketplace. No live orders and no retraining in production.
+- One country, one marketplace. No retraining in production.
 - Holidays, strikes and carrier capacity are not inputs.
 - The gain in calm months is small; the simpler baseline may be good enough there.
-- The margin reacts late to a sudden slowdown, because it only learns from delivered orders.
-- Next: try a margin that also reacts to the share of orders still open.
+- The margin still reacts with a delay to a sudden slowdown: an order has to be late before it raises it.
+- The two margin levels were set before orders still on the way were counted, and were not re-tuned.
 
 ## 12. Interview guide
 
@@ -246,8 +253,8 @@ It is the thing being compared against.
 Using it would copy the old system instead of testing a new one.
 
 **5. How is the safety margin chosen?**
-From our own recent errors: the 94th or 97th percentile.
-Balanced was the lowest whole percentage no later than the marketplace in January to April 2018.
+From how late recent orders were: enough days to cover 94 or 97 in 100.
+Orders still on the way count too (Kaplan-Meier), or the slow ones would be missing.
 
 **6. What happens if a file is loaded twice?**
 Nothing: its fingerprint is already in `load_log`.
