@@ -217,7 +217,6 @@ def test_committed_release_is_small():
     assert len(files) == 3 and sum(path.stat().st_size for path in files) < settings.MAX_RELEASE_BYTES
 
 
-@pytest.mark.skipif(not settings.WAREHOUSE_PATH.exists(), reason="run the pipeline first")
 def test_api_answers_equal_the_backtest_for_the_last_week():
     query = """SELECT o.seller_id, o.customer_zip, o.weight_g, o.volume_cm3, o.price, o.freight, o.item_count,
                       o.pays_by_boleto, o.placed_date, o.placed_hour, p.likely_days, p.margin_94, p.margin_97
