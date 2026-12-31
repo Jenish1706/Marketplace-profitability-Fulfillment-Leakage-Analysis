@@ -100,6 +100,7 @@ Known problems:
 - Orders with no item in the source (almost all unavailable or cancelled, none delivered) are left out, so the
   monitor does not see them.
 - 20 orders are delivered before the carrier received them. They are kept; a negative gap counts as 0 days.
+- 6 cancelled orders have a delivery date in the source. They are counted as not delivered.
 - A postcode missing from the location file has no position, so the model sees it as unknown. Its state still
   comes from the orders placed from it.
 - If a corrected source file no longer had any event in some month, that month's old event file would remain.
@@ -164,7 +165,8 @@ Late means the real days are more than the promised days.
 | Decide: Jan-Apr 2018 | 27,425 | 6.249 | 5.790 | 24.8 days, 10.8% late | 30.6 days, 5.3% late | 36.2 days, 3.0% late |
 | Final period: May-Aug 2018 | 25,352 | 3.572 | 3.486 | 22.0 days, 4.4% late | 20.2 days, 4.0% late | 26.1 days, 1.5% late |
 
-The method was chosen on tune and decide. The final period was computed once, after the choices.
+The new margin was chosen only on tune and decide. The final period was also measured earlier, with the first
+margin, so these are not its first results.
 
 | Model gain over baseline | Days | 95% range | Weeks better |
 |---|---|---|---|
