@@ -1,0 +1,23 @@
+[project]
+name = "delivery-promise-engine"
+version = "1.0.0"
+description = "Tells a shopper when an order will arrive, and notices when that promise stops being reliable."
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi"]
+
+[project.optional-dependencies]
+pipeline = ["duckdb==2.0.1", "lightgbm==4.7.0", "numpy", "pandas", "pyarrow"]
+dev = ["pytest", "httpx", "ruff", "uvicorn"]
+
+[tool.vercel]
+entrypoint = "delivery_promise.promise_api:app"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
