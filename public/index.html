@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery Promise Engine</title>
+<style>
+:root { color-scheme: light; --text: #1b1f24; --muted: #49525f; --line: #c5ccd5; --blue: #0b5cab; --orange: #9a4200; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f8; color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; }
+section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+h1 { font-size: 1.5rem; margin: 8px 0; }
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+label { display: block; font-size: .9rem; color: var(--muted); }
+input, select, button { font: inherit; color: var(--text); padding: 8px; border: 1px solid #6b7480; border-radius: 6px; }
+input:not([type=checkbox], [type=radio]), select { width: 100%; background: #fff; }
+button { background: var(--blue); border-color: var(--blue); color: #fff; padding: 10px 20px; cursor: pointer; }
+:focus-visible { outline: 3px solid #d97700; outline-offset: 2px; }
+fieldset { border: 0; padding: 0; margin: 12px 0; }
+fieldset label, label.check { display: inline-block; margin-right: 16px; color: var(--text); }
+.big { font-size: 1.15rem; font-weight: 600; margin: 4px 0; }
+.error { color: #a40e26; font-weight: 600; }
+.note { color: var(--muted); font-size: .9rem; margin: 8px 0 0; }
+ol { list-style: none; margin: 0; padding: 0; }
+#timeline li { border-left: 3px solid var(--line); padding: 6px 0 6px 12px; }
+.bar { height: 8px; border-radius: 4px; margin-top: 4px; min-width: 3px; }
+svg { display: block; width: 100%; font-size: 12px; fill: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+.scroll { max-height: 240px; overflow: auto; }
+.key { display: inline-block; width: 22px; margin: 0 4px 0 12px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+<h1>Delivery Promise Engine</h1>
+<p>When will an order arrive, and which date is safe to promise? Built on past orders from Brazil.
+<strong>The data ends in 2018.</strong> <span id="asof"></span></p>
+
+<section aria-labelledby="order-title">
+  <h2 id="order-title">The order</h2>
+  <label>Example order <select id="example"><option value="">Choose a real order</option></select></label>
+  <form id="order" novalidate>
+    <div class="grid">
+      <label>Seller id <input name="seller_id" maxlength="64" autocomplete="off"></label>
+      <label>Customer postcode (5 digits) <input name="customer_zip" inputmode="numeric" maxlength="5"></label>
+      <label>Price, whole order <input name="price" type="number" min="0" step="any"></label>
+      <label>Freight, whole order <input name="freight" type="number" min="0" step="any"></label>
+      <label>Weight in grams (optional) <input name="weight_g" type="number" min="0" step="any"></label>
+      <label>Volume in cm³ (optional) <input name="volume_cm3" type="number" min="0" step="any"></label>
+      <label>Number of items <input name="item_count" type="number" min="1" max="50" value="1"></label>
+      <label>Order placed at <input name="placed_at" type="datetime-local"></label>
+    </div>
+    <p><label class="check"><input name="pays_by_boleto" type="checkbox"> Pays by boleto (bank slip)</label></p>
+    <fieldset>
+      <legend>How safe should the promise be?</legend>
+      <label><input type="radio" name="safety" value="balanced" checked> Balanced</label>
+      <label><input type="radio" name="safety" value="careful"> Careful (later date, fewer late orders)</label>
+    </fieldset>
+    <button type="submit">Get promise</button>
+  </form>
+</section>
+
+<section aria-labelledby="answer-title">
+  <h2 id="answer-title">The answer</h2>
+  <div aria-live="polite">
+    <p id="error" class="error"></p>
+    <p id="likely" class="big">Choose an example or fill in the form.</p>
+    <p id="promise" class="big"></p>
+    <p id="levels" class="note"></p>
+  </div>
+  <ol id="timeline" aria-label="Timeline of this order"></ol>
+</section>
+
+<section aria-labelledby="weeks-title">
+  <h2 id="weeks-title">Week by week</h2>
+  <p class="note">Average days between likely and real delivery.
+    <svg class="key" viewBox="0 0 22 4" aria-hidden="true"><path d="M0 2H22" stroke="#0b5cab" stroke-width="3"/></svg>Baseline
+    <svg class="key" viewBox="0 0 22 4" aria-hidden="true"><path d="M0 2H22" stroke="#9a4200" stroke-width="3" stroke-dasharray="5 3"/></svg>Model
+    <span class="key" style="height:12px;background:#f3cccc"></span>Alert week</p>
+  <div id="chart"></div>
+  <p id="monitor" class="note"></p>
+  <details><summary>Weekly numbers as a table</summary><div class="scroll" tabindex="0"><table id="weeks"></table></div></details>
+</section>
+
+<section aria-labelledby="limits-title">
+  <h2 id="limits-title">Limits</h2>
+  <ul>
+    <li>2016 to 2018 data from Brazil. The data ends in 2018.</li>
+    <li>No live orders: every result is a replay of past orders.</li>
+    <li>The model adds only a small gain in calm months. <span id="gain"></span></li>
+  </ul>
+  <table id="final"></table>
+  <p class="note">Data: Brazilian E-Commerce Public Dataset by Olist, CC BY-NC-SA 4.0. Changes: combined into events,
+    features and summary tables. Files in <code>release/</code> are shared under the same licence.</p>
+</section>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const form = byId("order");
+let examples = [], chosen = null, answered = false, latest = 0;
+
+function make(tag, text, parent) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+function draw(tag, attributes, parent, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+async function getJson(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail || "The service could not answer.");
+  return body;
+}
+const percent = (share) => (share * 100).toFixed(1) + "%";
+const addDays = (day, count) => new Date(Date.parse(day + "T00:00:00Z") + count * 864e5).toISOString().slice(0, 10);
+
+function orderBody() {
+  const body = { safety: form.elements.safety.value, pays_by_boleto: form.elements.pays_by_boleto.checked };
+  for (const name of ["seller_id", "customer_zip"]) body[name] = form.elements[name].value.trim();
+  for (const name of ["price", "freight", "weight_g", "volume_cm3", "item_count"]) {
+    const text = form.elements[name].value;
+    body[name] = text === "" ? null : Number(text);
+  }
+  if (form.elements.placed_at.value) body.placed_at = form.elements.placed_at.value;
+  return body;
+}
+
+function showTimeline(body, answer) {
+  const placed = (body.placed_at || answer.data_as_of).slice(0, 10);
+  const events = [["Order placed", 0, "#49525f"], ["Likely delivery", answer.likely_days, "#0b5cab"],
+    ["Our promise", answer.promise_days, "#1f6f3f"]];
+  if (chosen) {
+    events.push(["Marketplace promise", chosen.marketplace_promise_days, "#6b3fa0"]);
+    if (chosen.real_days !== null) events.push(["Real delivery", chosen.real_days, "#9a4200"]);
+  }
+  events.sort((a, b) => a[1] - b[1]);
+  const longest = Math.max(1, ...events.map((event) => event[1]));
+  const list = byId("timeline");
+  list.textContent = "";
+  for (const [label, days, colour] of events) {
+    const item = make("li", `${label}: ${addDays(placed, days)} (day ${days})`, list);
+    const bar = make("div", "", item);
+    bar.className = "bar";
+    bar.style.width = (100 * days / longest) + "%";
+    bar.style.background = colour;
+  }
+  if (!chosen) make("li", "Marketplace promise and real delivery are known only for unchanged example orders.", list);
+  else if (chosen.real_days === null) make("li", "Real delivery: not delivered in the data.", list);
+}
+
+async function ask() {
+  const body = orderBody(), turn = ++latest;
+  try {
+    const mistyped = [...form.elements].find((field) => field.validity && field.validity.badInput);
+    if (mistyped) throw new Error(`${mistyped.name}: enter a complete, valid value`);
+    const answer = await getJson("/api/promise",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (turn !== latest) return;
+    answered = true;
+    byId("error").textContent = "";
+    byId("likely").textContent = `Likely delivery: ${answer.likely_date} (${answer.likely_days} days)`;
+    byId("promise").textContent = `Promise: ${answer.promise_date} (${answer.promise_days} days)`;
+    byId("levels").textContent = `Handling time from: ${answer.handling_level}. Travel time from: `
+      + `${answer.travel_level}. Model ${answer.model_version}.`;
+    showTimeline(body, answer);
+  } catch (problem) {
+    if (turn !== latest) return;
+    answered = false;
+    for (const id of ["likely", "promise", "levels", "timeline"]) byId(id).textContent = "";
+    byId("error").textContent = problem.message;
+  }
+}
+
+function pickExample() {
+  chosen = examples[byId("example").value] || null;
+  if (!chosen) return;
+  for (const name of ["seller_id", "customer_zip", "price", "freight", "weight_g", "volume_cm3", "item_count",
+    "placed_at"]) form.elements[name].value = chosen[name] ?? "";
+  form.elements.pays_by_boleto.checked = Boolean(chosen.pays_by_boleto);
+  ask();
+}
+
+function showChart(weeks) {
+  const box = byId("chart");
+  box.textContent = "";
+  const width = Math.max(280, box.clientWidth), height = 220, left = 32, bottom = height - 22;
+  const svg = draw("svg", { viewBox: `0 0 ${width} ${height}`, role: "img",
+    "aria-label": "Weekly baseline and model error in days, with alert weeks shaded" }, box);
+  const top = Math.ceil(Math.max(1, ...weeks.flatMap((week) => [week.baseline_error, week.model_error])));
+  const step = (width - left - 4) / weeks.length;
+  const x = (i) => left + step * (i + 0.5), y = (value) => bottom - (bottom - 8) * value / top;
+  weeks.forEach((week, i) => {
+    if (week.alert) draw("rect", { x: left + step * i, y: 8, width: step, height: bottom - 8, fill: "#f3cccc" }, svg);
+  });
+  for (const value of [0, top / 2, top]) {
+    draw("path", { d: `M${left} ${y(value)}H${width - 4}`, stroke: "#c5ccd5" }, svg);
+    draw("text", { x: left - 6, y: y(value) + 4, "text-anchor": "end" }, svg, +value.toFixed(1));
+  }
+  for (const [name, colour, dash] of [["baseline_error", "#0b5cab", "none"], ["model_error", "#9a4200", "5 3"]]) {
+    const points = weeks.map((week, i) => `${x(i)},${y(week[name])}`).join(" ");
+    draw("polyline", { points, fill: "none", stroke: colour, "stroke-width": 2, "stroke-dasharray": dash }, svg);
+  }
+  [[0, "start"], [Math.floor(weeks.length / 2), "middle"], [weeks.length - 1, "end"]].forEach(([i, anchor]) =>
+    draw("text", { x: x(i), y: height - 6, "text-anchor": anchor }, svg, weeks[i].week));
+}
+
+function fillTable(table, heads, rows) {
+  table.textContent = "";
+  const head = make("tr", "", table);
+  heads.forEach((text) => make("th", text, head).scope = "col");
+  for (const cells of rows) {
+    const row = make("tr", "", table);
+    cells.forEach((text) => make("td", text, row));
+  }
+}
+
+function showReport(report) {
+  const final = report.periods.final, decision = report.decision, monitor = report.monitor;
+  byId("gain").textContent = `Final period (${final.from} to ${final.to}): baseline error `
+    + `${final.baseline_error.toFixed(2)} days, model error ${final.model_error.toFixed(2)} days. `
+    + `In use: ${decision.ship === "lightgbm" ? "the model" : "the baseline"}.`;
+  fillTable(byId("final"), ["Final period promise", "Average days", "Late"],
+    [["Marketplace", "marketplace"], ["Balanced", "balanced"], ["Careful", "careful"]].map(([label, key]) =>
+      [label, final[key].promise_days.toFixed(1), percent(final[key].late_share)]));
+  byId("monitor").textContent = `A week is an alert week when the share of its orders still open after `
+    + `${monitor.open_after_days} days is at least ${monitor.alert_factor} times normal.`;
+  fillTable(byId("weeks"), ["Week", "Orders", "Baseline", "Model", "Still open", "Alert"],
+    report.weeks.map((week) => [week.week, week.orders, week.baseline_error.toFixed(2), week.model_error.toFixed(2),
+      percent(week.open_share), week.alert === null ? "not judged" : week.alert ? "yes" : "no"]));
+  showChart(report.weeks);
+  window.addEventListener("resize", () => showChart(report.weeks));
+}
+
+form.addEventListener("submit", (event) => { event.preventDefault(); ask(); });
+form.addEventListener("input", (event) => {
+  if (event.target.name !== "safety") { chosen = null; byId("example").value = ""; }
+});
+form.addEventListener("change", (event) => { if (event.target.name === "safety" && answered) ask(); });
+byId("example").addEventListener("change", pickExample);
+
+getJson("/api/examples").then((list) => {
+  examples = list;
+  list.forEach((order, i) => make("option",
+    `Order ${i + 1}: postcode ${order.customer_zip}, placed ${order.placed_at.slice(0, 10)}`,
+    byId("example")).value = i);
+}).catch((problem) => byId("error").textContent = problem.message);
+getJson("/api/health").then((health) => byId("asof").textContent = `It uses events before ${health.data_as_of}.`)
+  .catch((problem) => byId("error").textContent = problem.message);
+getJson("/api/report").then(showReport)
+  .catch((problem) => byId("monitor").textContent = "The report could not be shown: " + problem.message);
+</script>
+</body>
+</html>
