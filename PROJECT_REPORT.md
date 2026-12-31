@@ -4,7 +4,7 @@
 
 | Part | State | Proof | Commit |
 |---|---|---|---|
-| Protect the old project | done | tag `archive-marketplace-analysis`, branch `delivery-promise-engine` | acb2c4e |
+| Protect the old project | done | local tag `archive-marketplace-analysis` (not pushed); on GitHub the last old version is commit `7de5c58` | acb2c4e |
 | Project base | done | `uv sync` with both extras works, `ruff check` clean | 9985430, eea06ad |
 | Event files and loading | done | expected counts match; repeat, change, order, rollback, copy and zero tests pass | 679a485 |
 | Model and scoring | done | plain-Python scores equal LightGBM; margin matches a hand example | 671bd67 |
