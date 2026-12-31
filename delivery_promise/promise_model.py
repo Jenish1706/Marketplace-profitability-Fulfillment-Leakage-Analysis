@@ -7,6 +7,15 @@ numpy, pandas and lightgbm are imported inside the functions that train or read 
 from collections.abc import Mapping
 from datetime import date
 
+from delivery_promise.settings import (
+    MARGIN_WINDOW_DAYS,
+    MAX_REAL_DAYS,
+    SAFETY_LEVELS,
+    STATE_MARGIN_ORDERS,
+    TREE_ROUNDS,
+    WEIGHT_DECAY_DAYS,
+)
+
 FEATURES = [
     "usual_handling_days",
     "usual_travel_days",
@@ -41,13 +50,36 @@ SETTINGS = dict(
 )
 
 
+# Days from order to delivery as every SQL query counts them. NULL (not delivered) must be filtered out first,
+# because least and greatest skip it.
+REAL_DAYS_SQL = f"least(greatest(date_diff('day', placed_date, delivered_date), 0), {MAX_REAL_DAYS})"
+
+
 def train_model(rows, retrain_date: date):
     """Return a lightgbm Booster that learns real days minus baseline days.
 
     rows is a DataFrame with order_id, placed_date, delivered_date, baseline_days and FEATURES.
     Only orders delivered before retrain_date are used.
     """
-    raise NotImplementedError
+    import lightgbm
+    import numpy as np
+    import pandas as pd
+
+    delivered_before = pd.to_datetime(rows["delivered_date"]) < pd.Timestamp(retrain_date)
+    # Without a baseline there is nothing to learn from, and LightGBM would silently read a missing label as 0.
+    known = rows[delivered_before & rows["baseline_days"].notna()].sort_values(["placed_date", "order_id"])
+    if known.empty:
+        raise ValueError(f"No orders delivered before {retrain_date}, cannot train")
+    placed = pd.to_datetime(known["placed_date"])
+    real_days = (pd.to_datetime(known["delivered_date"]) - placed).dt.days.clip(0, MAX_REAL_DAYS)
+    age_days = (pd.Timestamp(retrain_date) - placed).dt.days
+    data = lightgbm.Dataset(
+        known[FEATURES].astype(float),
+        label=real_days - known["baseline_days"],
+        weight=np.exp(-age_days / WEIGHT_DECAY_DAYS),
+        feature_name=FEATURES,
+    )
+    return lightgbm.train(SETTINGS, data, num_boost_round=TREE_ROUNDS)
 
 
 def flatten_tree(node, out):
@@ -105,7 +137,27 @@ def margin_rows(connection, weeks: list[date]):
     Reads predictions(order_id, likely_days) and orders(order_id, placed_date, delivered_date, customer_state).
     Returns a DataFrame: as_of, customer_state (None = whole country), orders, balanced, careful.
     """
-    raise NotImplementedError
+    levels = ", ".join(f"quantile_disc(error, {level}) AS {name}" for name, level in SAFETY_LEVELS.items())
+    query = f"""
+        WITH weeks AS (SELECT unnest($weeks::DATE[]) AS as_of),
+        past_errors AS (
+            SELECT w.as_of, o.customer_state,
+                   {REAL_DAYS_SQL} - p.likely_days AS error
+            FROM weeks w
+            JOIN orders o ON o.placed_date >= w.as_of - {MARGIN_WINDOW_DAYS}
+                         AND o.placed_date < w.as_of AND o.delivered_date < w.as_of
+            JOIN predictions p USING (order_id)
+        )
+        SELECT as_of, customer_state, count(*) AS orders, {levels}
+        FROM past_errors
+        GROUP BY GROUPING SETS ((as_of, customer_state), (as_of))
+        HAVING grouping(customer_state) = 1 OR (customer_state IS NOT NULL AND count(*) >= {STATE_MARGIN_ORDERS})
+        ORDER BY as_of, customer_state NULLS FIRST
+    """
+    margins = connection.execute(query, {"weeks": weeks}).df()
+    states = margins["customer_state"].astype(object)
+    margins["customer_state"] = states.where(states.notna(), None)
+    return margins
 
 
 def margin_for(margins: Mapping, customer_state: str | None, safety: str) -> int:
