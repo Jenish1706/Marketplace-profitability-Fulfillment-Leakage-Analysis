@@ -15,7 +15,7 @@
 | Release and full run | done | one command, under 2 minutes; API equals backtest for every last-week order | 487f12a |
 | Breaking it on purpose | done | two fresh reviews, findings reproduced and fixed (section 10) | in the part commits |
 | Documents | done | a test ties the numbers to `release/backtest_report.json` | 1d5286d |
-| Publishing | waiting for the user | not pushed, not deployed | |
+| Publishing | code on GitHub; deployment on hold | on hold by the owner's choice, so there is no live site | |
 
 ## 2. The project in 60 seconds
 
@@ -115,8 +115,8 @@ How it is proved:
 - The same check runs on the real data when the warehouse exists.
 - The model trains only on orders delivered before its training date, and a margin uses only orders delivered
   before its week. Tests cover both.
-- One edge: for an order delivered before its handover date (20 such orders in all), the query can read that later
-  handover date, only to set the order's travel time to 0 instead of leaving it out. The tested query was kept as is.
+- An order's travel time is used only when both its handover and its delivery happened before the week. A test
+  holds this for an order marked delivered before it was handed over (20 such orders in all).
 
 Release checks (a failure keeps the old release): the counts match and no week is missing, the shipped model is
 the one the rule picks, plain-Python scores equal LightGBM on the last week, and every likely date is sensible
@@ -147,23 +147,23 @@ Late means the real days are more than the promised days.
 
 | Period | Orders | Baseline error | Model error | Marketplace promise | Balanced (94%) | Careful (97%) |
 |---|---|---|---|---|---|---|
-| Tune: Jul-Dec 2017 | 29,315 | 5.388 | 4.856 | 24.4 days, 6.5% late | 18.3 days, 14.3% late | 21.1 days, 9.4% late |
-| Decide: Jan-Apr 2018 | 27,425 | 6.249 | 5.790 | 24.8 days, 10.8% late | 25.0 days, 10.2% late | 28.9 days, 6.7% late |
-| Final period: May-Aug 2018 | 25,352 | 3.572 | 3.485 | 22.0 days, 4.4% late | 16.8 days, 7.7% late | 19.8 days, 4.2% late |
+| Tune: Jul-Dec 2017 | 29,315 | 5.388 | 4.857 | 24.4 days, 6.5% late | 18.3 days, 14.3% late | 21.1 days, 9.4% late |
+| Decide: Jan-Apr 2018 | 27,425 | 6.249 | 5.790 | 24.8 days, 10.8% late | 25.0 days, 10.2% late | 28.8 days, 6.7% late |
+| Final period: May-Aug 2018 | 25,352 | 3.572 | 3.486 | 22.0 days, 4.4% late | 16.8 days, 7.6% late | 19.8 days, 4.2% late |
 
 | Model gain over baseline | Days | 95% range | Weeks better |
 |---|---|---|---|
 | Tune | 0.532 | 0.465 to 0.594 | 26 of 26 |
-| Decide | 0.459 | 0.349 to 0.580 | 18 of 18 |
-| Final period | 0.086 | -0.085 to 0.244 | 13 of 18 |
+| Decide | 0.459 | 0.352 to 0.581 | 18 of 18 |
+| Final period | 0.085 | -0.082 to 0.240 | 13 of 18 |
 
 Where it falls short:
 
 - **The final-period gain is not proven.** The range includes 0. The ends move slightly with the order of weeks.
-- **Balanced was late more often than the marketplace** in the final period (7.7% against 4.4%) and in the tune
+- **Balanced was late more often than the marketplace** in the final period (7.6% against 4.4%) and in the tune
   period (14.3% against 6.5%). Its dates were sooner: 16.8 days against 22.0 in the final period.
 - **Careful is not always better either.** In the final period it promised 19.8 days against 22.0 with slightly
-  fewer late orders, but in January to April 2018 it promised 28.9 days against 24.8.
+  fewer late orders, but in January to April 2018 it promised 28.8 days against 24.8.
 - May to August 2018 was already looked at during planning. It is a final period, not an untouched test.
 
 ## 8. Monitoring
@@ -207,7 +207,7 @@ Limits:
 - No accounts and no rate limit.
 
 Deployment: Vercel Hobby (free), FastAPI entry point in `pyproject.toml`, `public/` served by Vercel.
-It has not been deployed yet. The first deployment of a new Vercel project is public.
+Deployment is on hold by the owner's choice, so there is no live site.
 
 ## 10. What broke and how it was fixed
 
@@ -216,6 +216,7 @@ It has not been deployed yet. The first deployment of a new Vercel project is pu
 | Order counts and baseline errors did not match planning | DuckDB `least` and `greatest` skip NULL, so undelivered orders counted as delivered in 0 days | Real days are set only when there is a delivery date |
 | A corrected event that moved to another month's file was lost for good | The new file loaded while the old file still held the event, so it was rejected as a repeat | All changed files drop their old rows first and load in one transaction |
 | A failed file move left new tables next to an old model | The three release files were moved one by one | The old files are put back if any move fails |
+| A week could read a handover date still in its future | For an order delivered before its handover, the query checked only the delivery date | Travel time now needs both dates to be before the week; a test holds it |
 | A half-typed number on the page was answered as if blank | The browser reports an empty value for invalid number input | The page asks for a valid value and shows no answer |
 
 ## 11. Limits and next steps
@@ -224,7 +225,7 @@ It has not been deployed yet. The first deployment of a new Vercel project is pu
 - Holidays, strikes and carrier capacity are not inputs.
 - The gain in calm months is small; the simpler baseline may be good enough there.
 - The margin reacts late to a sudden slowdown, because it only learns from delivered orders.
-- Next: publish, then try a margin that also reacts to the share of orders still open.
+- Next: try a margin that also reacts to the share of orders still open.
 
 ## 12. Interview guide
 
@@ -238,7 +239,7 @@ A test changes the future and shows the features do not move.
 
 **3. Is the model worth it?**
 It gains 0.459 days in the decide period, better in 18 of 18 weeks.
-In the final period it gains 0.086 days with a range that includes 0, so that gain is not proven.
+In the final period it gains 0.085 days with a range that includes 0, so that gain is not proven.
 
 **4. Why not use the marketplace's promised date as an input?**
 It is the thing being compared against.

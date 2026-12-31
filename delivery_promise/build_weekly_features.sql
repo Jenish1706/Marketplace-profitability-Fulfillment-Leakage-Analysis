@@ -5,7 +5,7 @@ SELECT unnest(generate_series(DATE '2017-03-06', DATE '2018-08-27', INTERVAL 7 D
 CREATE OR REPLACE TABLE recent AS          -- the last 60 days, seen from each week
 SELECT w.as_of, o.*,
        CASE WHEN handed_date    < w.as_of THEN least(greatest(handed_date - placed_date, 0), 60) END AS handling_days,
-       CASE WHEN delivered_date < w.as_of THEN least(greatest(delivered_date - handed_date, 0), 220) END AS travel_days
+       CASE WHEN delivered_date < w.as_of AND handed_date < w.as_of THEN least(greatest(delivered_date - handed_date, 0), 220) END AS travel_days
 FROM weeks w JOIN orders o ON o.placed_date >= w.as_of - 60 AND o.placed_date < w.as_of;
 
 CREATE OR REPLACE TABLE handling AS        -- seller, else seller state, else country
