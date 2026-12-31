@@ -87,7 +87,7 @@ def check_counts(connection: duckdb.DuckDBPyConnection, counts: dict) -> None:
 
 
 def check_decision(decision: dict, trees: list) -> None:
-    """Guardrail 2: the shipped model is the one rule 6.5 picks."""
+    """Guardrail 2: the shipped model is the one the decision rule picks."""
     expected = decide_model(decision)["ship"]
     if decision["ship"] != expected or bool(trees) != (expected == "lightgbm"):
         raise ReleaseCheckError(f"decision rule gives {expected!r}, but {decision['ship']!r} was prepared")

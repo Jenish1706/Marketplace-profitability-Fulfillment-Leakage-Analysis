@@ -1,4 +1,4 @@
-"""The features may only use the past; the report matches the planned numbers, and the documents match the report."""
+"""The features may only use the past; the report matches the expected numbers, and the documents match the report."""
 
 import json
 import re
@@ -140,7 +140,7 @@ def test_the_fair_comparison_moves_our_promises_until_no_more_orders_are_late_th
     assert found["at_marketplace_late_share"] == {"shift_days": -2, "promise_days": 7.0, "late_share": 0.1}
 
 
-def test_committed_report_matches_the_planned_measurements():
+def test_committed_report_matches_the_expected_measurements():
     report = json.loads((RELEASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
     measured = {
         # period: baseline error, model error, then (promise days, late share) per kind of promise

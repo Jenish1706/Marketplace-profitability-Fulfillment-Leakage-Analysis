@@ -30,7 +30,7 @@ SELECT as_of, order_id, placed_date, delivered_date, baseline_days, marketplace_
 FROM weekly_features
 ORDER BY placed_date, order_id
 """
-MARGIN_COLUMNS = {"balanced": "margin_94", "careful": "margin_97"}  # column names fixed by the plan
+MARGIN_COLUMNS = {"balanced": "margin_94", "careful": "margin_97"}  # named after the levels in SAFETY_LEVELS
 
 
 def build_weekly_features(connection: duckdb.DuckDBPyConnection) -> int:
