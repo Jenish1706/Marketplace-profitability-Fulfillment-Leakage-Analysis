@@ -11,4 +11,6 @@ jobs:
       - run: uv sync --locked --extra pipeline --extra dev
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      - run: uv run pytest -q --tb=short
+      # the tests read the warehouse and the release, so build both first
+      - run: uv run python -m delivery_promise.run_pipeline
+      - run: uv run pytest -q --tb=short -rs

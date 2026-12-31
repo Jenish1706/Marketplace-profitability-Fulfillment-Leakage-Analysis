@@ -103,7 +103,6 @@ def test_limits_in_the_query_equal_the_settings():
         assert set(re.findall(pattern, query)) == {str(expected)}, pattern
 
 
-@pytest.mark.skipif(not WAREHOUSE_PATH.exists(), reason="run the pipeline first")
 def test_real_data_features_do_not_move_when_the_future_changes():
     week = date(2018, 2, 5)
     with duckdb.connect() as connection:
@@ -141,7 +140,6 @@ def test_the_fair_comparison_moves_our_promises_until_no_more_orders_are_late_th
     assert found["at_marketplace_late_share"] == {"shift_days": -2, "promise_days": 7.0, "late_share": 0.1}
 
 
-@pytest.mark.skipif(not (RELEASE_DIR / REPORT_FILE).exists(), reason="no release yet")
 def test_committed_report_matches_the_planned_measurements():
     report = json.loads((RELEASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
     measured = {
