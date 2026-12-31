@@ -243,8 +243,8 @@ def build_release(
         "counts": counts | {"several_sellers": several_sellers(connection)},
         **backtest,
         "weeks": weeks,
+        "monitor": monitor["monitor"],
     }
-    report["monitor"] = monitor["monitor"]
     model = {
         "model_version": f"{backtest['decision']['ship']}-{DATA_AS_OF.isoformat()}",
         "features": FEATURES,

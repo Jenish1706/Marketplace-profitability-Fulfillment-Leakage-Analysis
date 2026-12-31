@@ -102,7 +102,7 @@ th:first-child, td:first-child { text-align: left; }
 <script>
 const byId = (id) => document.getElementById(id);
 const form = byId("order");
-let examples = [], chosen = null, answered = false, latest = 0, backtest = null, shownSafety = null;
+let examples = [], chosen = null, latest = 0, backtest = null, shownSafety = null;
 
 function make(tag, text, parent) {
   const node = document.createElement(tag);
@@ -171,12 +171,11 @@ function showTimeline(body, answer) {
 async function ask() {
   const body = orderBody(), turn = ++latest;
   try {
-    const mistyped = [...form.elements].find((field) => field.validity && field.validity.badInput);
+    const mistyped = [...form.elements].find((field) => field.validity.badInput);
     if (mistyped) throw new Error(`${mistyped.name}: enter a complete, valid value`);
     const answer = await getJson("/api/promise",
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (turn !== latest) return;
-    answered = true;
     byId("error").textContent = "";
     byId("likely").textContent = `Likely delivery: ${answer.likely_date} (${answer.likely_days} days)`;
     byId("promise").textContent = `Promise: ${answer.promise_date} (${answer.promise_days} days)`;
@@ -187,7 +186,6 @@ async function ask() {
     showTimeline(body, answer);
   } catch (problem) {
     if (turn !== latest) return;
-    answered = false;
     shownSafety = null;
     for (const id of ["likely", "promise", "target", "levels", "timeline"]) byId(id).textContent = "";
     byId("error").textContent = problem.message;
@@ -261,7 +259,7 @@ form.addEventListener("submit", (event) => { event.preventDefault(); ask(); });
 form.addEventListener("input", (event) => {
   if (event.target.name !== "safety") { chosen = null; byId("example").value = ""; }
 });
-form.addEventListener("change", (event) => { if (event.target.name === "safety" && answered) ask(); });
+form.addEventListener("change", (event) => { if (event.target.name === "safety" && shownSafety) ask(); });
 byId("example").addEventListener("change", pickExample);
 
 getJson("/api/examples").then((list) => {
