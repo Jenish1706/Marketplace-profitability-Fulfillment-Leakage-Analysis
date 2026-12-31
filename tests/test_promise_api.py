@@ -145,6 +145,11 @@ def test_default_order_time_is_noon_on_the_release_date():
         ("placed_at", "2018-09-03T00:00:00"),
         ("safety", "reckless"),
         ("price", None),
+        ("price", "12"),  # a text or a boolean is not guessed to be a number
+        ("freight", True),
+        ("weight_g", True),
+        ("item_count", True),
+        ("pays_by_boleto", "yes"),
     ],
 )
 def test_bad_input_is_refused_and_names_the_field(client, field, value):
@@ -217,7 +222,6 @@ def test_committed_release_is_small():
     assert len(files) == 3 and sum(path.stat().st_size for path in files) < settings.MAX_RELEASE_BYTES
 
 
-@pytest.mark.skipif(not settings.WAREHOUSE_PATH.exists(), reason="run the pipeline first")
 def test_api_answers_equal_the_backtest_for_the_last_week():
     query = """SELECT o.seller_id, o.customer_zip, o.weight_g, o.volume_cm3, o.price, o.freight, o.item_count,
                       o.pays_by_boleto, o.placed_date, o.placed_hour, p.likely_days, p.margin_94, p.margin_97
@@ -239,6 +243,14 @@ def test_api_answers_equal_the_backtest_for_the_last_week():
                     different.append((order["seller_id"], order["customer_zip"], safety, answer, likely, margin))
     assert len(orders) == 116
     assert different == []
+
+
+def test_release_knows_the_state_of_every_postcode_ordered_from():
+    query = "SELECT DISTINCT customer_zip, customer_state FROM placed_orders WHERE event_date < ?"
+    with duckdb.connect(str(settings.WAREHOUSE_PATH), read_only=True) as connection:
+        seen = connection.execute(query, [settings.DATA_AS_OF]).fetchall()
+    places = json.loads((settings.RELEASE_DIR / settings.TABLES_FILE).read_text(encoding="utf-8"))["places"]
+    assert [(code, state) for code, state in seen if places.get(code, [None])[0] != state] == []
 
 
 def test_a_failed_move_leaves_the_old_release(tmp_path, monkeypatch):

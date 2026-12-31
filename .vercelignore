@@ -1,8 +1,3 @@
 data/
 tests/
-logs/
-.audit/
 .env*
-*.duckdb
-BUILD_PROMPT*
-IMPLEMENTATION_PROMPT*

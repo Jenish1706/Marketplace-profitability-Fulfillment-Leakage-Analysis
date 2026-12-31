@@ -19,8 +19,10 @@ backtest_report.json
   counts            the keys of load_event_warehouse.warehouse_counts
   decision          {period, required_gain_days, gain_days, gain_range [low, high], weeks_better, weeks,
                      ship "lightgbm" | "baseline"}
+  late_targets      {"balanced": 0.06, "careful": 0.03}                the late share each setting aims for
   periods           {tune|decide|final: {from, to, orders, baseline_error, model_error, gain_days, gain_range,
-                     weeks_better, weeks, marketplace|balanced|careful: {promise_days, late_share}}}
+                     weeks_better, weeks, marketplace|balanced|careful: {promise_days, late_share},
+                     at_marketplace_late_share: {shift_days, promise_days, late_share}}}
   weeks             [{week "2017-07-03", orders, baseline_error, model_error, open_share, alert}]
   monitor           see monitor_deliveries.monitor_deliveries
 Shares are fractions (0.065), errors are days.
@@ -85,7 +87,7 @@ def check_counts(connection: duckdb.DuckDBPyConnection, counts: dict) -> None:
 
 
 def check_decision(decision: dict, trees: list) -> None:
-    """Guardrail 2: the shipped model is the one rule 6.5 picks."""
+    """Guardrail 2: the shipped model is the one the decision rule picks."""
     expected = decide_model(decision)["ship"]
     if decision["ship"] != expected or bool(trees) != (expected == "lightgbm"):
         raise ReleaseCheckError(f"decision rule gives {expected!r}, but {decision['ship']!r} was prepared")
@@ -186,7 +188,16 @@ def _examples(connection: duckdb.DuckDBPyConnection) -> list[dict]:
 
 def release_tables(connection: duckdb.DuckDBPyConnection) -> dict:
     """Everything the API needs to build the same features the backtest used."""
-    places = _rows(connection, "SELECT zip, state, lat, lng FROM places ORDER BY zip")
+    # A postcode the location file lacks still has a state on its orders, and the backtest uses that state.
+    places = _rows(
+        connection,
+        """SELECT zip, state, lat, lng FROM places
+           UNION ALL
+           SELECT customer_zip, min(customer_state), NULL, NULL FROM placed_orders
+           WHERE event_date < ? AND customer_zip NOT IN (SELECT zip FROM places) GROUP BY 1
+           ORDER BY zip""",
+        [DATA_AS_OF],
+    )
     return {
         "data_as_of": DATA_AS_OF.isoformat(),
         **_level_tables(connection),
@@ -241,8 +252,8 @@ def build_release(
         "counts": counts | {"several_sellers": several_sellers(connection)},
         **backtest,
         "weeks": weeks,
+        "monitor": monitor["monitor"],
     }
-    report["monitor"] = monitor["monitor"]
     model = {
         "model_version": f"{backtest['decision']['ship']}-{DATA_AS_OF.isoformat()}",
         "features": FEATURES,

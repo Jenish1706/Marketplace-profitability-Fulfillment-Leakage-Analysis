@@ -43,6 +43,7 @@ WEIGHT_DECAY_DAYS = 180
 MAX_REAL_DAYS = 220
 SAFETY_LEVELS = {"balanced": 0.94, "careful": 0.97}
 MARGIN_WINDOW_DAYS = 60
+LOST_AFTER_DAYS = 40  # an order still on the way after this many days is left out of the margin
 STATE_MARGIN_ORDERS = 100
 
 # Backtest
