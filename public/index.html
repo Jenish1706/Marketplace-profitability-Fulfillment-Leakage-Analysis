@@ -259,7 +259,7 @@ form.addEventListener("submit", (event) => { event.preventDefault(); ask(); });
 form.addEventListener("input", (event) => {
   if (event.target.name !== "safety") { chosen = null; byId("example").value = ""; }
 });
-form.addEventListener("change", (event) => { if (event.target.name === "safety" && shownSafety) ask(); });
+form.addEventListener("change", (event) => { if (event.target.name === "safety" && latest) ask(); });  // also while an answer is loading
 byId("example").addEventListener("change", pickExample);
 
 getJson("/api/examples").then((list) => {
