@@ -46,6 +46,7 @@ from delivery_promise.settings import (
     LAST_REPORT_WEEK,
     LIKELY_DAYS_RANGE,
     MODEL_FILE,
+    RAW_DIR,
     RELEASE_DIR,
     REPORT_FILE,
     SAFETY_LEVELS,
@@ -59,6 +60,17 @@ class ReleaseCheckError(RuntimeError):
 
 def _rows(connection: duckdb.DuckDBPyConnection, query: str, parameters: list | None = None) -> list[tuple]:
     return connection.execute(query, parameters or []).fetchall()
+
+
+def several_sellers(connection: duckdb.DuckDBPyConnection) -> int:
+    """Orders where only the first item's seller is used: a known limit, counted for the report."""
+    items = (RAW_DIR / "olist_order_items_dataset.csv").as_posix()
+    return _rows(
+        connection,
+        "SELECT count(*) FROM (SELECT order_id FROM read_csv(?, header=true, all_varchar=true) "
+        "GROUP BY 1 HAVING count(DISTINCT seller_id) > 1)",
+        [items],
+    )[0][0]
 
 
 def check_counts(connection: duckdb.DuckDBPyConnection, counts: dict) -> None:
@@ -224,7 +236,12 @@ def build_release(
     weeks = [{**week, **monitor["weeks"][week["week"]]} for week in backtest["weeks"]]
     if len(weeks) != (LAST_REPORT_WEEK - FIRST_REPORT_WEEK).days // 7 + 1:
         raise ReleaseCheckError(f"the report has {len(weeks)} weeks, some are missing")
-    report = {"data_as_of": DATA_AS_OF.isoformat(), "counts": counts, **backtest, "weeks": weeks}
+    report = {
+        "data_as_of": DATA_AS_OF.isoformat(),
+        "counts": counts | {"several_sellers": several_sellers(connection)},
+        **backtest,
+        "weeks": weeks,
+    }
     report["monitor"] = monitor["monitor"]
     model = {
         "model_version": f"{backtest['decision']['ship']}-{DATA_AS_OF.isoformat()}",
