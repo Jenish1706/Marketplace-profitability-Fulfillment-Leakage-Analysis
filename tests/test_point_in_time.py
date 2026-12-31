@@ -73,6 +73,17 @@ def test_changing_the_future_leaves_the_week_unchanged(tmp_path, change):
     assert made_up_features(tmp_path / "after", change) == before
 
 
+def test_a_handover_still_in_the_future_gives_no_travel_days():
+    """An order marked delivered before it was handed over must not reveal the later handover."""
+    with duckdb.connect() as connection:
+        connection.execute("""CREATE TABLE orders AS SELECT 'odd' AS order_id, 's' AS seller_id, 'SP' AS seller_state,
+            'RJ' AS customer_state, DATE '2017-05-01' AS placed_date, DATE '2017-05-20' AS handed_date,
+            DATE '2017-05-05' AS delivered_date""")
+        build_weekly_features(connection)
+        query = "SELECT as_of::VARCHAR, travel_days FROM recent WHERE as_of IN ('2017-05-08', '2017-05-22')"
+        assert dict(connection.execute(query).fetchall()) == {"2017-05-08": None, "2017-05-22": 0}
+
+
 def test_the_check_notices_a_change_in_the_past(tmp_path):
     before = made_up_features(tmp_path / "before", "nothing")
     assert made_up_features(tmp_path / "after", "the past") != before
