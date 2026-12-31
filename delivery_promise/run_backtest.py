@@ -18,6 +18,7 @@ from delivery_promise.settings import (
     PERIODS,
     RESAMPLES,
     RETRAIN_DAYS,
+    SAFETY_LEVELS,
     SEED,
 )
 
@@ -121,19 +122,29 @@ def store_predictions(connection: duckdb.DuckDBPyConnection, shipped: pd.DataFra
 
 
 def promise_results(connection: duckdb.DuckDBPyConnection, period: str) -> dict:
-    """Average promised days and share of late orders, for the marketplace and for both safety settings."""
-    promises = {"marketplace": "o.marketplace_promise_days"}
-    promises |= {name: f"p.likely_days + p.{column}" for name, column in MARGIN_COLUMNS.items()}
-    columns = ", ".join(f"avg({days}), avg(({REAL_DAYS_SQL} > {days})::INT)" for days in promises.values())
-    values = connection.execute(
-        f"""SELECT {columns} FROM predictions p JOIN orders o USING (order_id)
+    """Average promised days and share of late delivered orders, for the marketplace and for both safety settings.
+
+    `at_marketplace_late_share` is an after-the-fact comparison: every balanced promise is moved by the same
+    whole number of days until no more orders are late than under the marketplace's own promise.
+    """
+    columns = ", ".join(f"p.likely_days + p.{column} AS {name}" for name, column in MARGIN_COLUMNS.items())
+    orders = connection.execute(
+        f"""SELECT {REAL_DAYS_SQL} AS real_days, o.marketplace_promise_days AS marketplace, {columns}
+            FROM predictions p JOIN orders o USING (order_id)
             WHERE o.delivered_date IS NOT NULL AND o.placed_date BETWEEN ? AND ?""",
         list(PERIODS[period]),
-    ).fetchall()[0]
-    return {
-        name: {"promise_days": round(values[2 * i], 4), "late_share": round(values[2 * i + 1], 4)}
-        for i, name in enumerate(promises)
-    }
+    ).df()
+
+    def measured(promised: pd.Series) -> dict:
+        late = (orders["real_days"] > promised).mean()
+        return {"promise_days": round(float(promised.mean()), 4), "late_share": round(float(late), 4)}
+
+    results = {name: measured(orders[name]) for name in ("marketplace", *MARGIN_COLUMNS)}
+    beyond = np.sort(orders["real_days"] - orders["balanced"])
+    late_theirs = int((orders["real_days"] > orders["marketplace"]).sum())
+    shift = int(beyond[len(beyond) - late_theirs - 1])  # the smallest move that leaves no more late orders
+    results["at_marketplace_late_share"] = {"shift_days": shift, **measured(orders["balanced"] + shift)}
+    return results
 
 
 def weekly_errors(scored: pd.DataFrame) -> list[dict]:
@@ -157,7 +168,7 @@ def weekly_errors(scored: pd.DataFrame) -> list[dict]:
 def run_backtest(connection: duckdb.DuckDBPyConnection) -> tuple[dict, object | None]:
     """Write the `predictions` table and return (report, release booster).
 
-    report holds `decision`, `periods` and `weeks` as described in build_release.py.
+    report holds `decision`, `late_targets`, `periods` and `weeks` as described in build_release.py.
     The booster is None when the baseline is shipped.
     """
     scored, booster = replay_weeks(connection.execute(ROWS_SQL).df())
@@ -167,5 +178,6 @@ def run_backtest(connection: duckdb.DuckDBPyConnection) -> tuple[dict, object | 
     likely = scored["model_days"] if use_model else scored["baseline_days"]
     store_predictions(connection, scored[["order_id", "as_of"]].assign(likely_days=likely))
     periods = {name: compare_errors(scored, name) | promise_results(connection, name) for name in PERIODS}
-    report = {"decision": decision, "periods": periods, "weeks": weekly_errors(scored)}
+    late_targets = {name: round(1 - level, 4) for name, level in SAFETY_LEVELS.items()}
+    report = {"decision": decision, "late_targets": late_targets, "periods": periods, "weeks": weekly_errors(scored)}
     return report, booster if use_model else None

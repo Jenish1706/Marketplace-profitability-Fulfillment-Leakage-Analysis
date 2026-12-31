@@ -19,8 +19,10 @@ backtest_report.json
   counts            the keys of load_event_warehouse.warehouse_counts
   decision          {period, required_gain_days, gain_days, gain_range [low, high], weeks_better, weeks,
                      ship "lightgbm" | "baseline"}
+  late_targets      {"balanced": 0.06, "careful": 0.03}                the late share each setting aims for
   periods           {tune|decide|final: {from, to, orders, baseline_error, model_error, gain_days, gain_range,
-                     weeks_better, weeks, marketplace|balanced|careful: {promise_days, late_share}}}
+                     weeks_better, weeks, marketplace|balanced|careful: {promise_days, late_share},
+                     at_marketplace_late_share: {shift_days, promise_days, late_share}}}
   weeks             [{week "2017-07-03", orders, baseline_error, model_error, open_share, alert}]
   monitor           see monitor_deliveries.monitor_deliveries
 Shares are fractions (0.065), errors are days.

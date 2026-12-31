@@ -9,7 +9,7 @@ import pytest
 
 from delivery_promise import settings
 from delivery_promise.load_event_warehouse import load_event_warehouse
-from delivery_promise.run_backtest import build_weekly_features, decide_model
+from delivery_promise.run_backtest import build_weekly_features, decide_model, promise_results
 from delivery_promise.settings import RELEASE_DIR, REPORT_FILE, ROOT, WAREHOUSE_PATH
 
 WEEK = date(2017, 5, 1)
@@ -124,6 +124,21 @@ def test_real_data_features_do_not_move_when_the_future_changes():
 def test_model_ships_only_when_clearly_better(gain, low, ship):
     result = {"gain_days": gain, "gain_range": [low, 1.0], "weeks_better": 10, "weeks": 18}
     assert decide_model(result)["ship"] == ship
+
+
+def test_the_fair_comparison_moves_our_promises_until_no_more_orders_are_late_than_theirs():
+    # Ten orders. Ours: 7 days for the first five, 11 for the rest, 9 on average. The marketplace promised 9 days
+    # and one order (20 days) is later than that. Two days sooner we are still late only for that order.
+    with duckdb.connect() as connection:
+        connection.execute("""CREATE TABLE orders AS SELECT i AS order_id, DATE '2017-08-01' AS placed_date,
+            DATE '2017-08-01' + CASE WHEN i = 9 THEN 20 ELSE i + 1 END::INT AS delivered_date,
+            9 AS marketplace_promise_days FROM range(10) t(i)""")
+        connection.execute("""CREATE TABLE predictions AS SELECT order_id, 5 AS likely_days,
+            CASE WHEN order_id < 5 THEN 2 ELSE 6 END AS margin_94, 20 AS margin_97 FROM orders""")
+        found = promise_results(connection, "tune")
+    assert found["marketplace"] == {"promise_days": 9.0, "late_share": 0.1}
+    assert found["balanced"] == {"promise_days": 9.0, "late_share": 0.1}
+    assert found["at_marketplace_late_share"] == {"shift_days": -2, "promise_days": 7.0, "late_share": 0.1}
 
 
 @pytest.mark.skipif(not (RELEASE_DIR / REPORT_FILE).exists(), reason="no release yet")
