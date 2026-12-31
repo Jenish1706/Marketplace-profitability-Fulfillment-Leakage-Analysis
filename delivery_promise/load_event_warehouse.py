@@ -64,12 +64,22 @@ reasoned AS (
     SELECT *, CASE
         WHEN event_type IS NULL OR event_type NOT IN {EVENT_TYPES} THEN 'unknown event type'
         WHEN coalesce(trim(order_id), '') = '' THEN 'empty order id'
+        WHEN order_id <> trim(order_id) THEN 'order id with spaces around it'
         WHEN day IS NULL OR day NOT BETWEEN DATE '{FIRST_EVENT_DATE}' AND DATE '{LAST_EVENT_DATE}'
             THEN 'date missing or out of range'
         WHEN event_type = '{PLACED_TYPE}'
-             AND (coalesce(seller_state, '') = '' OR coalesce(customer_state, '') = '')
+             AND (coalesce(trim(seller_state), '') = '' OR coalesce(trim(customer_state), '') = '')
             THEN 'placed without seller or customer state'
+        WHEN event_type = '{PLACED_TYPE}' AND coalesce(trim(seller_id), '') = '' THEN 'placed without a seller'
         WHEN price < 0 OR freight < 0 THEN 'negative price or freight'
+        WHEN event_type = '{PLACED_TYPE}' AND NOT coalesce(isfinite(price) AND isfinite(freight), false)
+            THEN 'placed without a usable price or freight'
+        WHEN weight_g < 0 OR volume_cm3 < 0 OR placed_hour NOT BETWEEN 0 AND 23
+             OR NOT isfinite(coalesce(weight_g, 0)) OR NOT isfinite(coalesce(volume_cm3, 0))
+            THEN 'impossible weight, size or hour'
+        WHEN NOT regexp_full_match(coalesce(seller_zip::VARCHAR, '00000'), '[0-9]{{5}}')
+             OR NOT regexp_full_match(coalesce(customer_zip::VARCHAR, '00000'), '[0-9]{{5}}')
+            THEN 'postcode is not five digits'
     END AS failed_check
     FROM typed),
 numbered AS (
@@ -165,10 +175,15 @@ def load_landing_file(connection: duckdb.DuckDBPyConnection, path: Path) -> tupl
 def _replace_changed_files(connection: duckdb.DuckDBPyConnection, paths: list[Path]) -> list[tuple]:
     """Reload every file whose content changed, all or none.
 
-    All old rows go first: an event may have moved from one corrected file to another.
+    All old rows go first: an event may have moved from one corrected file to another. A file whose copy of an
+    event was turned away is reloaded too, because its copy may now be the only one.
     """
     logged = dict(connection.execute("SELECT source_file, sha256 FROM load_log").fetchall())
     changed = [path for path in paths if path.name in logged and logged[path.name] != _digest(path)]
+    if changed:
+        query = "SELECT DISTINCT source_file FROM rejected_events WHERE reason = 'event already loaded'"
+        turned_away = {row[0] for row in connection.execute(query).fetchall()}
+        changed = [path for path in paths if path in changed or path.name in turned_away]
     with _transaction(connection):
         for path in changed:
             _delete_file_rows(connection, path.name)

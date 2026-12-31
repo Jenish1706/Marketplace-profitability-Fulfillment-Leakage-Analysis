@@ -80,9 +80,20 @@ def write_parquet(path, columns: str, values: list):
 
 
 def write_events(path, rows):
-    types = dict(event_date="DATE", price="DOUBLE", freight="DOUBLE")
+    types = dict(
+        event_date="DATE",
+        price="DOUBLE",
+        freight="DOUBLE",
+        weight_g="DOUBLE",
+        volume_cm3="DOUBLE",
+        placed_hour="BIGINT",
+    )
     columns = ", ".join(f"{name} {types.get(name, 'VARCHAR')}" for name in rows[0])
     return write_parquet(path, columns, [list(row.values()) for row in rows])
+
+
+def write_places(folder):
+    write_parquet(folder / "places.parquet", "zip VARCHAR, state VARCHAR, lat DOUBLE, lng DOUBLE", [])
 
 
 def snapshot(warehouse):
@@ -199,26 +210,41 @@ def test_few_bad_rows_are_stored_with_their_reason(connection, tmp_path):
         event("x3", day="2019-01-01"),
         event("x4", customer_state=None),
         event("x5", freight=-0.5),
-        event("good-0"),
+        event("good-0", price=99.0),
+        event("x6", price=None),
+        event("x7", freight=float("nan")),
+        event("x8", weight_g=-5.0),
+        event("x9", placed_hour=24),
+        event("x10", customer_zip="1037"),
+        event("x11", customer_state=" "),
+        event("x12", seller_id=" "),
+        event(" good-1"),
     ]
-    rows = [event(f"good-{number}") for number in range(1000)] + bad
+    rows = [event(f"good-{number}") for number in range(2000)] + bad
     path = write_events(tmp_path / "order_events_2017_05.parquet", rows)
-    assert load_landing_file(connection, path) == ("loaded", 1000, 7)
+    assert load_landing_file(connection, path) == ("loaded", 2000, 15)
     reasons = dict(connection.execute("SELECT reason, count(*) FROM rejected_events GROUP BY 1").fetchall())
     assert reasons == {
         "unknown event type": 1,
         "empty order id": 1,
         "date missing or out of range": 2,
-        "placed without seller or customer state": 1,
+        "placed without seller or customer state": 2,
         "negative price or freight": 1,
         "event already loaded": 1,
+        "placed without a seller": 1,
+        "placed without a usable price or freight": 2,
+        "impossible weight, size or hour": 2,
+        "postcode is not five digits": 1,
+        "order id with spaces around it": 1,
     }
+    first = connection.execute("SELECT price FROM placed_orders WHERE order_id = 'good-0'").fetchall()
+    assert first == [(1.0,)]  # of two copies the first one counts
 
 
 def test_event_moved_between_two_changed_files_is_kept(tmp_path):
     may = [event(f"m{i}") for i in range(200)]
     june = [event(f"j{i}", day="2017-06-02") for i in range(200)]
-    write_parquet(tmp_path / "places.parquet", "zip VARCHAR, state VARCHAR, lat DOUBLE, lng DOUBLE", [])
+    write_places(tmp_path)
     write_events(tmp_path / "order_events_2017_05.parquet", may)
     write_events(tmp_path / "order_events_2017_06.parquet", june + [event("m0", "delivered", "2017-06-01")])
     warehouse = tmp_path / "warehouse.duckdb"
@@ -230,3 +256,31 @@ def test_event_moved_between_two_changed_files_is_kept(tmp_path):
     with duckdb.connect(str(warehouse)) as check:
         found = check.execute("SELECT delivered_date::VARCHAR FROM orders WHERE order_id = 'm0'").fetchall()
     assert found == [("2017-05-31",)]
+
+
+def test_a_corrected_file_gives_back_the_copy_another_file_holds(tmp_path):
+    may = [event(f"m{i}") for i in range(200)]
+    june = [event(f"j{i}", day="2017-06-02") for i in range(200)]
+    delivery = event("m0", "delivered", "2017-06-01")
+    write_places(tmp_path)
+    write_events(tmp_path / "order_events_2017_05.parquet", may + [delivery])
+    write_events(tmp_path / "order_events_2017_06.parquet", june + [delivery])
+    load_event_warehouse(tmp_path, tmp_path / "warehouse.duckdb")
+    write_events(tmp_path / "order_events_2017_05.parquet", may)
+    load_event_warehouse(tmp_path, tmp_path / "warehouse.duckdb")
+    load_event_warehouse(tmp_path, tmp_path / "fresh.duckdb")
+    assert snapshot(tmp_path / "warehouse.duckdb") == snapshot(tmp_path / "fresh.duckdb")
+
+
+def test_changed_files_are_replaced_all_or_none(tmp_path):
+    may, june = tmp_path / "order_events_2017_05.parquet", tmp_path / "order_events_2017_06.parquet"
+    write_places(tmp_path)
+    write_events(may, [event("a")])
+    write_events(june, [event("b", day="2017-06-01")])
+    load_event_warehouse(tmp_path, tmp_path / "warehouse.duckdb")
+    before = snapshot(tmp_path / "warehouse.duckdb")
+    write_events(may, [event("a", price=9.0)])
+    write_events(june, [event("b", day="2017-06-01", price=-1.0)])
+    with pytest.raises(ValueError, match="rows rejected"):
+        load_event_warehouse(tmp_path, tmp_path / "warehouse.duckdb")
+    assert snapshot(tmp_path / "warehouse.duckdb") == before
