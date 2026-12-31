@@ -9,7 +9,7 @@
 | Event files and loading | done | expected counts match; repeat, change, order, rollback, copy and zero tests pass | 679a485 |
 | Model and scoring | done | plain-Python scores equal LightGBM; margin matches a hand example | 671bd67 |
 | API and page | done | API tests pass; page checked in a browser at phone and desktop width | c7562d1 |
-| Weekly features and baseline | done | baseline errors match; changing the future leaves a week unchanged | a7bd5fd |
+| Weekly features and baseline | done | baseline errors match; changing the future leaves a week unchanged | a7bd5fd, 19f5402 |
 | Model decision | done | LightGBM shipped by the fixed rule | a7bd5fd |
 | Slow-delivery monitor | done | normal level and the 14 alert weeks match | a7bd5fd |
 | Release and full run | done | one command, under 2 minutes; API equals backtest for every last-week order | 487f12a |
