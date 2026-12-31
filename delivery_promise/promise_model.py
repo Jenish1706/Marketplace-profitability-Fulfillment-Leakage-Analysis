@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from datetime import date
 
 from delivery_promise.settings import (
+    LOST_AFTER_DAYS,
     MARGIN_WINDOW_DAYS,
     MAX_REAL_DAYS,
     SAFETY_LEVELS,
@@ -131,30 +132,47 @@ def likely_days(trees: list, row: Mapping) -> int:
     return round(row["baseline_days"] + score_trees(trees, feature_values(row)))
 
 
+# The margin is a Kaplan-Meier quantile of days late (real days minus likely days). Leaving out the orders still on
+# the way would forget the slow ones, so each of them counts as "at least this late so far".
+MARGIN_LEVELS_SQL = ", ".join(  # the first delay that leaves few enough orders, else the longest delay seen
+    f"coalesce(min(days_late) FILTER (share_left <= {1 - level:.4f} + 1e-9), max(days_late)) AS {name}"
+    for name, level in SAFETY_LEVELS.items()
+)
+MARGIN_SQL = f"""
+WITH weeks AS (SELECT unnest($weeks::DATE[]) AS as_of),
+seen AS (  -- the orders of the window as the week knew them: arrived, or still on the way
+    SELECT w.as_of, o.customer_state, coalesce(o.delivered_date < w.as_of, false) AS arrived,
+           CASE WHEN arrived THEN {REAL_DAYS_SQL} ELSE w.as_of - o.placed_date END - p.likely_days AS days_late
+    FROM weeks w
+    JOIN orders o ON o.placed_date >= w.as_of - {MARGIN_WINDOW_DAYS} AND o.placed_date < w.as_of
+    JOIN predictions p USING (order_id)
+    WHERE arrived OR w.as_of - o.placed_date <= {LOST_AFTER_DAYS}),
+steps AS (  -- per state and for the whole country, one row for each number of days late
+    SELECT as_of, customer_state, grouping(customer_state) = 1 AS country, days_late,
+           count(*) AS orders, count(*) FILTER (arrived) AS arrivals
+    FROM seen GROUP BY GROUPING SETS ((as_of, customer_state, days_late), (as_of, days_late))),
+at_risk AS (
+    SELECT *, sum(orders) OVER (PARTITION BY as_of, country, customer_state ORDER BY days_late DESC) AS waiting
+    FROM steps),
+curve AS (  -- the share of orders that will be more than days_late days late
+    SELECT *, product(1 - arrivals / waiting)
+                  OVER (PARTITION BY as_of, country, customer_state ORDER BY days_late) AS share_left
+    FROM at_risk)
+SELECT as_of, customer_state, sum(orders)::BIGINT AS orders, {MARGIN_LEVELS_SQL}
+FROM curve
+GROUP BY as_of, country, customer_state
+HAVING country OR (customer_state IS NOT NULL AND sum(orders) >= {STATE_MARGIN_ORDERS})
+ORDER BY as_of, customer_state NULLS FIRST
+"""
+
+
 def margin_rows(connection, weeks: list[date]):
-    """Safety margins for each week, from our own past errors only.
+    """Safety margins for each week, from how late recent orders were by then. Uses only events before the week.
 
     Reads predictions(order_id, likely_days) and orders(order_id, placed_date, delivered_date, customer_state).
     Returns a DataFrame: as_of, customer_state (None = whole country), orders, balanced, careful.
     """
-    levels = ", ".join(f"quantile_disc(error, {level}) AS {name}" for name, level in SAFETY_LEVELS.items())
-    query = f"""
-        WITH weeks AS (SELECT unnest($weeks::DATE[]) AS as_of),
-        past_errors AS (
-            SELECT w.as_of, o.customer_state,
-                   {REAL_DAYS_SQL} - p.likely_days AS error
-            FROM weeks w
-            JOIN orders o ON o.placed_date >= w.as_of - {MARGIN_WINDOW_DAYS}
-                         AND o.placed_date < w.as_of AND o.delivered_date < w.as_of
-            JOIN predictions p USING (order_id)
-        )
-        SELECT as_of, customer_state, count(*) AS orders, {levels}
-        FROM past_errors
-        GROUP BY GROUPING SETS ((as_of, customer_state), (as_of))
-        HAVING grouping(customer_state) = 1 OR (customer_state IS NOT NULL AND count(*) >= {STATE_MARGIN_ORDERS})
-        ORDER BY as_of, customer_state NULLS FIRST
-    """
-    margins = connection.execute(query, {"weeks": weeks}).df()
+    margins = connection.execute(MARGIN_SQL, {"weeks": weeks}).df()
     states = margins["customer_state"].astype(object)
     margins["customer_state"] = states.where(states.notna(), None)
     return margins
