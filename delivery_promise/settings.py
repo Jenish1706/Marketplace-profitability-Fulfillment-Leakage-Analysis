@@ -60,6 +60,7 @@ SEED = 7
 
 # Monitor
 MONITOR_FIRST_WEEK = date(2017, 7, 31)
+EARLY_WEEKS_FROM = date(2017, 1, 2)  # orders before 2017 are too few to judge
 NORMAL_LAST_WEEK = date(2017, 10, 23)
 OPEN_AFTER_DAYS = 14
 ALERT_FACTOR = 1.5
