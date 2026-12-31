@@ -5,8 +5,6 @@ import random
 import shutil
 
 import duckdb
-import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 
 from delivery_promise.land_order_events import PLACED_COLUMNS, land_order_events
@@ -72,9 +70,19 @@ def event(order_id, event_type="placed", day="2017-05-02", **changes):
     return row
 
 
-def write_events(path, rows):
-    pq.write_table(pa.Table.from_pylist(rows), path)
+def write_parquet(path, columns: str, values: list):
+    with duckdb.connect() as source:
+        source.execute(f"CREATE TABLE made ({columns})")
+        if values:
+            source.executemany(f"INSERT INTO made VALUES ({', '.join('?' * len(values[0]))})", values)
+        source.execute(f"COPY made TO '{path.as_posix()}' (FORMAT parquet)")
     return path
+
+
+def write_events(path, rows):
+    types = dict(event_date="DATE", price="DOUBLE", freight="DOUBLE")
+    columns = ", ".join(f"{name} {types.get(name, 'VARCHAR')}" for name in rows[0])
+    return write_parquet(path, columns, [list(row.values()) for row in rows])
 
 
 def snapshot(warehouse):
@@ -210,8 +218,7 @@ def test_few_bad_rows_are_stored_with_their_reason(connection, tmp_path):
 def test_event_moved_between_two_changed_files_is_kept(tmp_path):
     may = [event(f"m{i}") for i in range(200)]
     june = [event(f"j{i}", day="2017-06-02") for i in range(200)]
-    empty = {name: pa.array([], pa.string()) for name in ("zip", "state", "lat", "lng")}
-    pq.write_table(pa.table(empty), tmp_path / "places.parquet")
+    write_parquet(tmp_path / "places.parquet", "zip VARCHAR, state VARCHAR, lat DOUBLE, lng DOUBLE", [])
     write_events(tmp_path / "order_events_2017_05.parquet", may)
     write_events(tmp_path / "order_events_2017_06.parquet", june + [event("m0", "delivered", "2017-06-01")])
     warehouse = tmp_path / "warehouse.duckdb"
