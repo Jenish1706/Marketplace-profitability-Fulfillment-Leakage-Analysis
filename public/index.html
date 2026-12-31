@@ -70,6 +70,7 @@ th:first-child, td:first-child { text-align: left; }
     <p id="error" class="error"></p>
     <p id="likely" class="big">Choose an example or fill in the form.</p>
     <p id="promise" class="big"></p>
+    <p id="target" class="note"></p>
     <p id="levels" class="note"></p>
   </div>
   <ol id="timeline" aria-label="Timeline of this order"></ol>
@@ -101,7 +102,7 @@ th:first-child, td:first-child { text-align: left; }
 <script>
 const byId = (id) => document.getElementById(id);
 const form = byId("order");
-let examples = [], chosen = null, answered = false, latest = 0;
+let examples = [], chosen = null, answered = false, latest = 0, backtest = null, shownSafety = null;
 
 function make(tag, text, parent) {
   const node = document.createElement(tag);
@@ -124,6 +125,14 @@ async function getJson(path, options) {
 }
 const percent = (share) => (share * 100).toFixed(1) + "%";
 const addDays = (day, count) => new Date(Date.parse(day + "T00:00:00Z") + count * 864e5).toISOString().slice(0, 10);
+const aim = (safety) => `${Math.round(backtest.late_targets[safety] * 100)}%`;
+
+function showTarget(safety) {
+  if (!backtest || !safety) return;
+  const name = safety === "careful" ? "Careful" : "Balanced";
+  byId("target").textContent = `${name} aims for at most ${aim(safety)} late orders. In the final period, `
+    + `${percent(backtest.periods.final[safety].late_share)} were late.`;
+}
 
 function orderBody() {
   const body = { safety: form.elements.safety.value, pays_by_boleto: form.elements.pays_by_boleto.checked };
@@ -171,13 +180,16 @@ async function ask() {
     byId("error").textContent = "";
     byId("likely").textContent = `Likely delivery: ${answer.likely_date} (${answer.likely_days} days)`;
     byId("promise").textContent = `Promise: ${answer.promise_date} (${answer.promise_days} days)`;
+    shownSafety = body.safety;
+    showTarget(shownSafety);
     byId("levels").textContent = `Handling time from: ${answer.handling_level}. Travel time from: `
       + `${answer.travel_level}. Model ${answer.model_version}.`;
     showTimeline(body, answer);
   } catch (problem) {
     if (turn !== latest) return;
     answered = false;
-    for (const id of ["likely", "promise", "levels", "timeline"]) byId(id).textContent = "";
+    shownSafety = null;
+    for (const id of ["likely", "promise", "target", "levels", "timeline"]) byId(id).textContent = "";
     byId("error").textContent = problem.message;
   }
 }
@@ -226,13 +238,16 @@ function fillTable(table, heads, rows) {
 }
 
 function showReport(report) {
+  backtest = report;
+  showTarget(shownSafety);  // an answer may arrive before the report does
   const final = report.periods.final, decision = report.decision, monitor = report.monitor;
   byId("gain").textContent = `Final period (${final.from} to ${final.to}): baseline error `
     + `${final.baseline_error.toFixed(2)} days, model error ${final.model_error.toFixed(2)} days. `
     + `In use: ${decision.ship === "lightgbm" ? "the model" : "the baseline"}.`;
-  fillTable(byId("final"), ["Final period promise", "Average days", "Late"],
+  fillTable(byId("final"), ["Final period promise", "Average days", "Late target", "Measured late"],
     [["Marketplace", "marketplace"], ["Balanced", "balanced"], ["Careful", "careful"]].map(([label, key]) =>
-      [label, final[key].promise_days.toFixed(1), percent(final[key].late_share)]));
+      [label, final[key].promise_days.toFixed(1), key in report.late_targets ? aim(key) : "none",
+        percent(final[key].late_share)]));
   byId("monitor").textContent = `A week is an alert week when the share of its orders still open after `
     + `${monitor.open_after_days} days is at least ${monitor.alert_factor} times normal.`;
   fillTable(byId("weeks"), ["Week", "Orders", "Baseline", "Model", "Still open", "Alert"],
