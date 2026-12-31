@@ -112,7 +112,6 @@ def land_order_events(raw_dir: Path = RAW_DIR, landing_dir: Path = LANDING_DIR) 
         counts = {event_type: by_type.get(event_type, 0) for event_type in EVENT_TYPES}
         counts["monthly_files"] = _write_monthly_files(connection, landing_dir)
         places = _with_raw_files(PLACES_SQL, raw_dir)
-        connection.execute(f"COPY ({places}) TO {_quoted(landing_dir / PLACES_FILE)} (FORMAT parquet)")
-        written = f"SELECT count(*) FROM read_parquet({_quoted(landing_dir / PLACES_FILE)})"
-        counts["postcodes"] = connection.execute(written).fetchall()[0][0]
+        copy = f"COPY ({places}) TO {_quoted(landing_dir / PLACES_FILE)} (FORMAT parquet)"
+        counts["postcodes"] = connection.execute(copy).fetchall()[0][0]  # COPY answers with the rows written
     return counts

@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["fastapi"]
 
 [project.optional-dependencies]
-pipeline = ["duckdb==2.0.1", "lightgbm==4.7.0", "numpy", "pandas", "pyarrow"]
+pipeline = ["duckdb==2.0.1", "lightgbm==4.7.0", "numpy", "pandas"]
 dev = ["pytest", "httpx", "ruff", "uvicorn"]
 
 [tool.vercel]

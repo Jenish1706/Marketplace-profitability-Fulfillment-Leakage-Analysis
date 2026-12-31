@@ -1,4 +1,4 @@
-"""The features may only use the past; the report matches the planned numbers, and the documents match the report."""
+"""The features may only use the past; the report matches the expected numbers, and the documents match the report."""
 
 import json
 import re
@@ -9,7 +9,7 @@ import pytest
 
 from delivery_promise import settings
 from delivery_promise.load_event_warehouse import load_event_warehouse
-from delivery_promise.run_backtest import build_weekly_features, decide_model
+from delivery_promise.run_backtest import build_weekly_features, decide_model, promise_results
 from delivery_promise.settings import RELEASE_DIR, REPORT_FILE, ROOT, WAREHOUSE_PATH
 
 WEEK = date(2017, 5, 1)
@@ -89,7 +89,20 @@ def test_the_check_notices_a_change_in_the_past(tmp_path):
     assert made_up_features(tmp_path / "after", "the past") != before
 
 
-@pytest.mark.skipif(not WAREHOUSE_PATH.exists(), reason="run the pipeline first")
+def test_limits_in_the_query_equal_the_settings():
+    """The query keeps its own numbers so it stays plain SQL. The API and the margin use the settings."""
+    query = settings.FEATURE_SQL.read_text(encoding="utf-8")
+    limits = {
+        r"h1\.n >= (\d+)": settings.SELLER_MIN_ORDERS,
+        r"(?:h2|t1|t2)\.n >= (\d+)": settings.GROUP_MIN_ORDERS,
+        r"w\.as_of - (\d+)": settings.MARGIN_WINDOW_DAYS,
+        r"handed_date - placed_date, 0\), (\d+)": settings.MARGIN_WINDOW_DAYS,
+        r"delivered_date - handed_date, 0\), (\d+)": settings.MAX_REAL_DAYS,
+    }
+    for pattern, expected in limits.items():
+        assert set(re.findall(pattern, query)) == {str(expected)}, pattern
+
+
 def test_real_data_features_do_not_move_when_the_future_changes():
     week = date(2018, 2, 5)
     with duckdb.connect() as connection:
@@ -112,14 +125,28 @@ def test_model_ships_only_when_clearly_better(gain, low, ship):
     assert decide_model(result)["ship"] == ship
 
 
-@pytest.mark.skipif(not (RELEASE_DIR / REPORT_FILE).exists(), reason="no release yet")
-def test_committed_report_matches_the_planned_measurements():
+def test_the_fair_comparison_moves_our_promises_until_no_more_orders_are_late_than_theirs():
+    # Ten orders. Ours: 7 days for the first five, 11 for the rest, 9 on average. The marketplace promised 9 days
+    # and one order (20 days) is later than that. Two days sooner we are still late only for that order.
+    with duckdb.connect() as connection:
+        connection.execute("""CREATE TABLE orders AS SELECT i AS order_id, DATE '2017-08-01' AS placed_date,
+            DATE '2017-08-01' + CASE WHEN i = 9 THEN 20 ELSE i + 1 END::INT AS delivered_date,
+            9 AS marketplace_promise_days FROM range(10) t(i)""")
+        connection.execute("""CREATE TABLE predictions AS SELECT order_id, 5 AS likely_days,
+            CASE WHEN order_id < 5 THEN 2 ELSE 6 END AS margin_94, 20 AS margin_97 FROM orders""")
+        found = promise_results(connection, "tune")
+    assert found["marketplace"] == {"promise_days": 9.0, "late_share": 0.1}
+    assert found["balanced"] == {"promise_days": 9.0, "late_share": 0.1}
+    assert found["at_marketplace_late_share"] == {"shift_days": -2, "promise_days": 7.0, "late_share": 0.1}
+
+
+def test_committed_report_matches_the_expected_measurements():
     report = json.loads((RELEASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
     measured = {
         # period: baseline error, model error, then (promise days, late share) per kind of promise
-        "tune": (5.389, 4.856, (24.4, 0.065), (18.3, 0.144), (21.1, 0.094)),
-        "decide": (6.249, 5.790, (24.8, 0.108), (25.0, 0.102), (28.9, 0.067)),
-        "final": (3.572, 3.485, (22.0, 0.044), (16.8, 0.077), (19.8, 0.041)),
+        "tune": (5.389, 4.856, (24.4, 0.065), (23.3, 0.071), (30.9, 0.033)),
+        "decide": (6.249, 5.790, (24.8, 0.108), (30.6, 0.053), (36.2, 0.030)),
+        "final": (3.572, 3.485, (22.0, 0.044), (20.2, 0.040), (26.1, 0.015)),
     }
     for period, (baseline, model, *promises) in measured.items():
         found = report["periods"][period]
