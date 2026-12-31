@@ -19,3 +19,11 @@ catboost_info/
 
 # Scratch files
 scratch/
+
+# Monthly event files made by the pipeline
+data/landing/
+
+# Local environment
+.venv/
+.env*
+.vercel
