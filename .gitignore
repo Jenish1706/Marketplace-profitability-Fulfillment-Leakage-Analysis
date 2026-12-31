@@ -1,29 +1,14 @@
-﻿# DuckDB databases and WAL
+# Made by the pipeline
 *.duckdb
 *.duckdb.wal
-
-# Runtime logs
-logs/*.json
-logs/*.log
-!logs/.gitkeep
-
-# Python cache
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-catboost_info/
-.ipynb_checkpoints/
-
-# Scratch files
-scratch/
-
-# Monthly event files made by the pipeline
 data/landing/
 
-# Local environment
+# Caches
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Local environment and secrets
 .venv/
 .env*
 .vercel
