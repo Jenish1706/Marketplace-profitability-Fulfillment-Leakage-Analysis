@@ -145,6 +145,11 @@ def test_default_order_time_is_noon_on_the_release_date():
         ("placed_at", "2018-09-03T00:00:00"),
         ("safety", "reckless"),
         ("price", None),
+        ("price", "12"),  # a text or a boolean is not guessed to be a number
+        ("freight", True),
+        ("weight_g", True),
+        ("item_count", True),
+        ("pays_by_boleto", "yes"),
     ],
 )
 def test_bad_input_is_refused_and_names_the_field(client, field, value):
