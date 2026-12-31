@@ -1,14 +1,16 @@
-"""The weekly features may only use the past, and the committed report matches the numbers measured in planning."""
+"""The features may only use the past; the report matches the planned numbers, and the documents match the report."""
 
 import json
+import re
 from datetime import date
 
 import duckdb
 import pytest
 
+from delivery_promise import settings
 from delivery_promise.load_event_warehouse import load_event_warehouse
 from delivery_promise.run_backtest import build_weekly_features, decide_model
-from delivery_promise.settings import RELEASE_DIR, REPORT_FILE, WAREHOUSE_PATH
+from delivery_promise.settings import RELEASE_DIR, REPORT_FILE, ROOT, WAREHOUSE_PATH
 
 WEEK = date(2017, 5, 1)
 PAST_ONLY = """order_id, usual_handling_days, usual_travel_days, handling_level, travel_level,
@@ -120,3 +122,42 @@ def test_committed_report_matches_the_planned_measurements():
         "2017-11-20", "2017-11-27", "2017-12-04", "2017-12-11", "2017-12-18", "2018-01-29", "2018-02-05",
         "2018-02-12", "2018-02-19", "2018-02-26", "2018-03-05", "2018-03-12", "2018-03-19", "2018-05-14",
     ]  # fmt: skip
+
+
+PERIOD_LABELS = {"tune": "Tune: Jul-Dec 2017", "decide": "Decide: Jan-Apr 2018", "final": "Final period: May-Aug 2018"}
+RULE_NUMBERS = {"95%", f"{settings.MIN_ERROR_GAIN_DAYS:.2f}", f"{settings.ALERT_FACTOR}", f"{settings.MAX_MONEY:,}"}
+RULE_NUMBERS |= {f"{level:.0%}" for level in [*settings.SAFETY_LEVELS.values(), settings.MAX_REJECTED_SHARE]}
+
+
+def result_rows(report: dict):
+    """The exact table rows both documents must show."""
+    for key, label in PERIOD_LABELS.items():
+        period = report["periods"][key]
+        promises = " | ".join(
+            f"{period[name]['promise_days']:.1f} days, {period[name]['late_share']:.1%} late"
+            for name in ("marketplace", "balanced", "careful")
+        )
+        errors = f"{period['baseline_error']:.3f} | {period['model_error']:.3f}"
+        yield f"| {label} | {period['orders']:,} | {errors} | {promises} |"
+
+
+def numbers_in(value) -> set[str]:
+    """Every way a number of the report may be written."""
+    if isinstance(value, dict | list):
+        return set().union(*(numbers_in(item) for item in (value.values() if isinstance(value, dict) else value)))
+    if not isinstance(value, int | float):
+        return set()
+    size = abs(value)
+    written = {f"{size:.1f}", f"{size:.2f}", f"{size:.3f}", f"{size:.0%}", f"{size:.1%}"}
+    return written | ({f"{size:,}"} if isinstance(value, int) else set())
+
+
+@pytest.mark.parametrize("document", ["README.md", "PROJECT_REPORT.md"])
+def test_documents_show_only_numbers_from_the_report(document):
+    report = json.loads((RELEASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
+    text = (ROOT / document).read_text(encoding="utf-8")
+    for row in result_rows(report):
+        assert row in text
+    prose = re.sub(r"```.*?```|`[^`]*`|CC BY-NC-SA 4\.0|Python 3\.12", "", text, flags=re.DOTALL)
+    found = set(re.findall(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+\.\d+%?|\d+%)(?!\w|\.\d)", prose))
+    assert found - numbers_in(report) - RULE_NUMBERS == set()
