@@ -89,6 +89,20 @@ def test_the_check_notices_a_change_in_the_past(tmp_path):
     assert made_up_features(tmp_path / "after", "the past") != before
 
 
+def test_limits_in_the_query_equal_the_settings():
+    """The query keeps its own numbers so it stays plain SQL. The API and the margin use the settings."""
+    query = settings.FEATURE_SQL.read_text(encoding="utf-8")
+    limits = {
+        r"h1\.n >= (\d+)": settings.SELLER_MIN_ORDERS,
+        r"(?:h2|t1|t2)\.n >= (\d+)": settings.GROUP_MIN_ORDERS,
+        r"w\.as_of - (\d+)": settings.MARGIN_WINDOW_DAYS,
+        r"handed_date - placed_date, 0\), (\d+)": settings.MARGIN_WINDOW_DAYS,
+        r"delivered_date - handed_date, 0\), (\d+)": settings.MAX_REAL_DAYS,
+    }
+    for pattern, expected in limits.items():
+        assert set(re.findall(pattern, query)) == {str(expected)}, pattern
+
+
 @pytest.mark.skipif(not WAREHOUSE_PATH.exists(), reason="run the pipeline first")
 def test_real_data_features_do_not_move_when_the_future_changes():
     week = date(2018, 2, 5)
