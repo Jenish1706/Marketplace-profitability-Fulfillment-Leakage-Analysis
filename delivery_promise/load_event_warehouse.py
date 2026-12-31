@@ -175,12 +175,11 @@ def _replace_changed_files(connection: duckdb.DuckDBPyConnection, paths: list[Pa
         return [(path, "replaced", *_insert_file_rows(connection, path)) for path in changed]
 
 
-def load_places(connection: duckdb.DuckDBPyConnection, path: Path) -> int:
-    """Replace the postcode table from places.parquet. Returns the number of postcodes."""
+def load_places(connection: duckdb.DuckDBPyConnection, path: Path) -> None:
+    """Replace the postcode table from places.parquet."""
     with _transaction(connection):
         connection.execute("DELETE FROM places")
         connection.execute("INSERT INTO places SELECT zip, state, lat, lng FROM read_parquet(?)", [path.as_posix()])
-    return connection.execute("SELECT count(*) FROM places").fetchall()[0][0]
 
 
 def _events_without_order(connection: duckdb.DuckDBPyConnection) -> int:
