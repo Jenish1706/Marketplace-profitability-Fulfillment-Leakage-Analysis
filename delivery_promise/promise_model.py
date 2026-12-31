@@ -50,19 +50,53 @@ def train_model(rows, retrain_date: date):
     raise NotImplementedError
 
 
+def flatten_tree(node, out):
+    """Turn one LightGBM tree into rows of [feature, threshold, left, right, go_left_if_missing]."""
+    position = len(out)
+    out.append(None)
+    if "leaf_value" in node:
+        out[position] = [-1, node["leaf_value"], 0, 0, 0]
+    else:
+        left = flatten_tree(node["left_child"], out)
+        right = flatten_tree(node["right_child"], out)
+        learned = node["missing_type"] == "NaN"
+        missing_goes_left = node["default_left"] if learned else 0.0 <= node["threshold"]
+        out[position] = [node["split_feature"], node["threshold"], left, right, int(missing_goes_left)]
+    return position
+
+
+def score_trees(trees, values):
+    """Same answer as LightGBM, without LightGBM. A missing value is None."""
+    total = 0.0
+    for tree in trees:
+        node = tree[0]
+        while node[0] >= 0:
+            value = values[node[0]]
+            go_left = node[4] if value is None else value <= node[1]
+            node = tree[node[2] if go_left else node[3]]
+        total += node[1]
+    return total
+
+
 def export_trees(booster) -> list:
     """One list per tree, ready for JSON and score_trees."""
-    raise NotImplementedError
+    trees = []
+    for info in booster.dump_model()["tree_info"]:
+        rows: list = []
+        flatten_tree(info["tree_structure"], rows)
+        trees.append(rows)
+    return trees
 
 
 def feature_values(row: Mapping) -> list:
     """The values of `row` in FEATURES order. NaN and absent values become None."""
-    raise NotImplementedError
+    values = [row.get(name) for name in FEATURES]
+    return [None if value is None or value != value else float(value) for value in values]
 
 
 def likely_days(trees: list, row: Mapping) -> int:
     """Baseline days plus the model's correction, as a whole day. row also holds baseline_days."""
-    raise NotImplementedError
+    return round(row["baseline_days"] + score_trees(trees, feature_values(row)))
 
 
 def margin_rows(connection, weeks: list[date]):
@@ -79,4 +113,4 @@ def margin_for(margins: Mapping, customer_state: str | None, safety: str) -> int
 
     margins = {"country": {"balanced": 5, "careful": 8}, "states": {"SP": {"balanced": 4, "careful": 6}}}
     """
-    raise NotImplementedError
+    return margins["states"].get(customer_state, margins["country"])[safety]

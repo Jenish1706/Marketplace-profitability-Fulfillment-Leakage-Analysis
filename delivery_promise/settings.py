@@ -30,6 +30,10 @@ EXPECTED_COUNTS = {
     "postcodes": 19_015,
 }
 
+# Weekly features: the same limits are written into build_weekly_features.sql
+SELLER_MIN_ORDERS = 10
+GROUP_MIN_ORDERS = 30
+
 # Model and safety margin
 FIRST_RETRAIN_DATE = date(2017, 5, 8)  # predictions are stored from this date
 LAST_RETRAIN_DATE = date(2018, 8, 27)
