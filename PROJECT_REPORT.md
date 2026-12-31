@@ -13,8 +13,8 @@
 | Model decision | done | LightGBM shipped by the fixed rule | a7bd5fd |
 | Slow-delivery monitor | done | normal level and the 14 alert weeks match | a7bd5fd |
 | Release and full run | done | one command, under 2 minutes; API equals backtest for every last-week order | 487f12a |
-| Breaking it on purpose | done | two fresh reviews, findings reproduced and fixed (section 10) | |
-| Documents | done | a test ties the numbers to `release/backtest_report.json` | |
+| Breaking it on purpose | done | two fresh reviews, findings reproduced and fixed (section 10) | in the part commits |
+| Documents | done | a test ties the numbers to `release/backtest_report.json` | 1d5286d |
 | Publishing | waiting for the user | not pushed, not deployed | |
 
 ## 2. The project in 60 seconds
