@@ -187,7 +187,7 @@ def test_release_with_other_inputs_stops_the_start(release_dir):
 
 
 def test_page_is_served_locally_but_not_by_the_function_on_vercel(client, release_dir, monkeypatch):
-    assert "Delivery Promise Engine" in client.get("/").text
+    assert "Delivery Promise" in client.get("/").text
     monkeypatch.setenv("VERCEL", "1")
     with TestClient(create_app(release_dir)) as hosted:
         assert hosted.get("/").status_code == 404

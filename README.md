@@ -1,4 +1,4 @@
-# Delivery Promise Engine
+# Delivery Promise
 
 Tells a shopper when an order will arrive, and notices when its own promise stops being reliable.
 

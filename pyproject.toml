@@ -1,5 +1,5 @@
 [project]
-name = "delivery-promise-engine"
+name = "delivery-promise"
 version = "1.0.0"
 description = "Tells a shopper when an order will arrive, and notices when that promise stops being reliable."
 requires-python = ">=3.12,<3.13"

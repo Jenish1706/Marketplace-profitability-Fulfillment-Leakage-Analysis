@@ -178,7 +178,7 @@ def create_app(release_dir: Path = settings.RELEASE_DIR) -> FastAPI:
             raise RuntimeError(f"{settings.MODEL_FILE} was trained on other inputs than this code reads")
         yield
 
-    app = FastAPI(title="Delivery Promise Engine", lifespan=load_release)
+    app = FastAPI(title="Delivery Promise", lifespan=load_release)
     app.add_exception_handler(RequestValidationError, explain_bad_input)
     app.include_router(router)
     if "VERCEL" not in os.environ:  # Vercel serves public/ itself

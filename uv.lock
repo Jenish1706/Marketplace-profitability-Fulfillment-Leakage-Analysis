@@ -66,7 +66,7 @@ wheels = [
 ]
 
 [[package]]
-name = "delivery-promise-engine"
+name = "delivery-promise"
 version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
