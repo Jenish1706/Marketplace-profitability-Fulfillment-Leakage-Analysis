@@ -1,4 +1,4 @@
-# Delivery Promise Engine: project report
+# Delivery Promise: project report
 
 ## 1. Status
 

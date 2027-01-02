@@ -1,4 +1,4 @@
-# Working rules: Delivery Promise Engine
+# Working rules: Delivery Promise
 
 Read by Claude Code, Codex and Antigravity. These rules hold for the whole build and for later edits.
 Status, design and limits are in `PROJECT_REPORT.md`.
