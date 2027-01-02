@@ -4,18 +4,18 @@
 
 | Part | State | Proof | Commit |
 |---|---|---|---|
-| Protect the old project | done | local tag `archive-marketplace-analysis` (not pushed); on GitHub the last old version is commit `7de5c58` | acb2c4e |
-| Project base | done | `uv sync` with both extras works, `ruff check` clean | 9985430, eea06ad |
-| Event files and loading | done | expected counts match; repeat, change, order, rollback, copy and zero tests pass | 679a485 |
-| Model and scoring | done | plain-Python scores equal LightGBM; margin matches a hand example | 671bd67 |
-| API and page | done | API tests pass; page checked in a browser at phone and desktop width | c7562d1 |
-| Weekly features and baseline | done | baseline errors match; changing the future leaves a week unchanged | a7bd5fd, 19f5402 |
-| Model decision | done | LightGBM shipped by the fixed rule | a7bd5fd |
-| Slow-delivery monitor | done | normal level and the 14 alert weeks match | a7bd5fd |
-| Release and full run | done | one command, under 2 minutes; API equals backtest for every last-week order | 487f12a |
+| Protect the old project | done | local tag `archive-marketplace-analysis` (not pushed); on GitHub the last old version is commit `7de5c58` | 9815583 |
+| Project base | done | `uv sync` with both extras works, `ruff check` clean | 6dec21d, 9a2940d |
+| Event files and loading | done | expected counts match; repeat, change, order, rollback, copy and zero tests pass | a5acfd2 |
+| Model and scoring | done | plain-Python scores equal LightGBM; margin matches a hand example | 72b26b2 |
+| API and page | done | API tests pass; page checked in a browser at phone and desktop width | 7b9131b |
+| Weekly features and baseline | done | baseline errors match; changing the future leaves a week unchanged | 824181b, d3164aa |
+| Model decision | done | LightGBM shipped by the fixed rule | 824181b |
+| Slow-delivery monitor | done | normal level and the 14 alert weeks match | 824181b |
+| Release and full run | done | one command, under 2 minutes; API equals backtest for every last-week order | 5bad6cb |
 | Breaking it on purpose | done | fresh reviews, findings reproduced and fixed (section 10) | in the part commits |
-| Calibrated margin and fair comparison | done | late shares within 2 points of target in tune and decide (section 7) | f17f416, 8533265 |
-| Documents | done | a test ties the numbers to `release/backtest_report.json` | 1d5286d |
+| Calibrated margin and fair comparison | done | late shares within 2 points of target in tune and decide (section 7) | d9f966c, a309e6c |
+| Documents | done | a test ties the numbers to `release/backtest_report.json` | 96666c2 |
 | Publishing | code on GitHub; deployment on hold | on hold by the owner's choice, so there is no live site | |
 
 ## 2. The project in 60 seconds
